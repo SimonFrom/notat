@@ -1,0 +1,14 @@
+# Build output
+/notat
+/dist/
+
+# Go
+*.test
+*.out
+coverage.*
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
