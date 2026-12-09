@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/SimonFrom/notat/internal/config"
+	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/vault"
 )
 
@@ -50,7 +50,7 @@ type Model struct {
 	treeHidden bool
 	focus      focus
 
-	editor   textarea.Model
+	editor   *editor.Editor
 	openPath string // note in the editor, "" if none
 	saved    string // editor content as last saved
 
@@ -87,14 +87,10 @@ func New(configPath string) Model {
 	return m
 }
 
-func newEditor() textarea.Model {
-	ta := textarea.New()
-	ta.ShowLineNumbers = false
-	ta.Prompt = ""
-	ta.CharLimit = 0
-	ta.MaxHeight = 0
-	ta.Placeholder = "Start writing…"
-	return ta
+func newEditor() *editor.Editor {
+	e := editor.New()
+	e.Placeholder = "Start writing…"
+	return e
 }
 
 func (m Model) Init() tea.Cmd {
@@ -112,6 +108,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		return nil
+	case copyResult:
+		return m.copied(msg)
 	case tea.KeyPressMsg:
 		m.message = ""
 		if m.screen == screenSetup {
@@ -130,8 +128,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.setupInput, cmd = m.setupInput.Update(msg)
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
+	case m.prompt != nil:
 	case m.focus == focusEditor:
-		m.editor, cmd = m.editor.Update(msg)
+		cmd = m.updateEditorMsg(msg)
 	}
 	return cmd
 }
@@ -190,9 +189,7 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if m.focus == focusEditor {
-		var cmd tea.Cmd
-		m.editor, cmd = m.editor.Update(msg)
-		return cmd
+		return m.updateEditor(msg)
 	}
 	if m.treeHidden {
 		return nil
@@ -299,12 +296,9 @@ func (m *Model) openNote(path string) tea.Cmd {
 			m.fail(err)
 			return nil
 		}
-		m.editor.SetValue(content)
-		m.editor.MoveToBegin()
+		m.editor.SetText(content)
 		m.openPath = path
-		// Compare against the editor's version of the text, which may differ
-		// slightly from the file (tabs become spaces).
-		m.saved = m.editor.Value()
+		m.saved = content
 		return m.setFocus(focusEditor)
 	})
 }
@@ -312,12 +306,12 @@ func (m *Model) openNote(path string) tea.Cmd {
 func (m *Model) closeNote() {
 	m.openPath = ""
 	m.saved = ""
-	m.editor.Reset()
+	m.editor.SetText("")
 	m.setFocus(focusTree)
 }
 
 func (m *Model) save() error {
-	content := m.editor.Value()
+	content := m.editor.Text()
 	if err := vault.SaveNote(m.openPath, content); err != nil {
 		return err
 	}
@@ -326,7 +320,7 @@ func (m *Model) save() error {
 }
 
 func (m *Model) dirty() bool {
-	return m.openPath != "" && m.editor.Value() != m.saved
+	return m.openPath != "" && m.editor.Text() != m.saved
 }
 
 // guardUnsaved runs then right away, or first asks whether to save the open
@@ -361,7 +355,8 @@ func (m *Model) setFocus(f focus) tea.Cmd {
 		m.editor.Blur()
 		return nil
 	}
-	return m.editor.Focus()
+	m.editor.Focus()
+	return nil
 }
 
 // reloadTree rereads the notes folder and selects path if given.
@@ -394,11 +389,20 @@ func (m *Model) info(text string) {
 	m.message, m.isError = text, false
 }
 
-// layout sizes the editor to the space it has.
+// layout sizes the editor to the space it has. The editor has one column
+// of padding on the left.
 func (m *Model) layout() {
 	w, h := m.editorSize()
-	m.editor.SetWidth(max(1, w-1))
-	m.editor.SetHeight(max(1, h))
+	m.editor.SetSize(max(1, w-1), max(1, h))
+}
+
+// editorLeft is the screen column where editor text starts.
+func (m *Model) editorLeft() int {
+	x := 1 // padding
+	if tw := m.treeSize(); tw > 0 {
+		x += tw + 1
+	}
+	return x
 }
 
 func (m *Model) treeSize() int {
@@ -427,15 +431,17 @@ func (m *Model) bodyHeight() int {
 
 func (m Model) View() tea.View {
 	var content string
+	var cursor *tea.Cursor
 	if m.width > 0 {
 		if m.screen == screenSetup {
 			content = m.setupView()
 		} else {
-			content = m.mainView()
+			content, cursor = m.mainView()
 		}
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.Cursor = cursor
 	return v
 }
 
@@ -458,16 +464,24 @@ func (m Model) setupView() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
 }
 
-func (m Model) mainView() string {
+// mainView draws the file tree, editor and bars, and returns where the
+// terminal cursor goes (nil to hide it).
+func (m Model) mainView() (string, *tea.Cursor) {
 	h := m.bodyHeight()
 	ew, _ := m.editorSize()
 
 	var editor string
+	var cursor *tea.Cursor
 	if m.openPath == "" {
 		editor = lipgloss.Place(ew, h, lipgloss.Center, lipgloss.Center,
 			styles.faint.Render("No note open. Pick one in the file tree, or press f to create one."))
 	} else {
-		editor = lipgloss.NewStyle().PaddingLeft(1).Render(m.editor.View())
+		text, x, y, show := m.editor.View()
+		editor = padLeft(text)
+		if show && m.prompt == nil && m.focus == focusEditor {
+			cursor = tea.NewCursor(m.editorLeft()+x, y)
+			cursor.Shape = tea.CursorBar
+		}
 	}
 
 	body := editor
@@ -489,7 +503,12 @@ func (m Model) mainView() string {
 		lines = append(lines, style.Render(truncate(" "+m.message, m.width)))
 	}
 	lines = append(lines, m.statusBar())
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n"), cursor
+}
+
+// padLeft adds one space before every line.
+func padLeft(s string) string {
+	return " " + strings.ReplaceAll(s, "\n", "\n ")
 }
 
 func (m Model) statusBar() string {
@@ -505,7 +524,7 @@ func (m Model) statusBar() string {
 	}
 	right := ""
 	if m.openPath != "" {
-		text := m.editor.Value()
+		text := m.editor.Text()
 		right = fmt.Sprintf("%d words · %d characters ", vault.WordCount(text), vault.CharCount(text))
 	}
 	space := m.width - lipgloss.Width(left) - lipgloss.Width(state) - lipgloss.Width(right)

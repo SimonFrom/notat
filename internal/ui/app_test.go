@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/SimonFrom/notat/internal/clipboard"
 	"github.com/SimonFrom/notat/internal/config"
 )
 
@@ -19,7 +20,7 @@ func press(t *testing.T, m Model, keys ...string) (Model, tea.Cmd) {
 		"enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape},
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown},
 		"left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
-		"backspace": {Code: tea.KeyBackspace},
+		"backspace": {Code: tea.KeyBackspace}, "tab": {Code: tea.KeyTab},
 	}
 	var cmd tea.Cmd
 	for _, k := range keys {
@@ -269,5 +270,89 @@ func TestViewFitsScreen(t *testing.T) {
 	lines := strings.Split(m.View().Content, "\n")
 	if len(lines) != 30 {
 		t.Errorf("view has %d lines, want 30", len(lines))
+	}
+}
+
+func TestTabsAreKeptWhenSaving(t *testing.T) {
+	m, root := setUp(t)
+	path := filepath.Join(root, "tabs.md")
+	if err := os.WriteFile(path, []byte("- list\n\t- nested\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.reloadTree(path)
+	m, _ = press(t, m, "enter")
+	if m.dirty() {
+		t.Error("opening a note with tabs should not mark it unsaved")
+	}
+	m, _ = press(t, m, "x", "backspace", "ctrl+s")
+	if data, _ := os.ReadFile(path); string(data) != "- list\n\t- nested\n" {
+		t.Errorf("file = %q, tabs should be kept", data)
+	}
+}
+
+func TestEditorKeys(t *testing.T) {
+	m, root := setUp(t)
+	m, _ = press(t, m, "f", "n", "enter", "hello", "enter", "world")
+	next, _ := m.Update(tea.PasteMsg{Content: "\npasted"})
+	m = next.(Model)
+	if got := m.editor.Text(); got != "hello\nworld\npasted" {
+		t.Fatalf("text = %q", got)
+	}
+
+	// Shift+Home selects to the line start; typing replaces it.
+	m, _ = press(t, m, "up")
+	shiftHome := tea.KeyPressMsg{Code: tea.KeyHome, Mod: tea.ModShift}
+	next, _ = m.Update(shiftHome)
+	m = next.(Model)
+	if got := m.editor.SelectedText(); got != "world" {
+		t.Fatalf("selected = %q", got)
+	}
+	m, _ = press(t, m, "W")
+	if got := m.editor.Text(); got != "hello\nW\npasted" {
+		t.Errorf("text = %q", got)
+	}
+
+	// Tab inserts a real tab.
+	m, _ = press(t, m, "tab")
+	m, _ = press(t, m, "ctrl+s")
+	if data, _ := os.ReadFile(filepath.Join(root, "n.md")); string(data) != "hello\nW\t\npasted" {
+		t.Errorf("file = %q", data)
+	}
+}
+
+func TestCopy(t *testing.T) {
+	m, _ := setUp(t)
+	m, _ = press(t, m, "f", "n", "enter", "copy me")
+	m, cmd := press(t, m, "ctrl+c")
+	if cmd != nil || m.message != "Nothing selected" {
+		t.Errorf("copy without a selection: cmd=%v message=%q", cmd != nil, m.message)
+	}
+
+	m, _ = press(t, m, "ctrl+a")
+	if got := m.editor.SelectedText(); got != "copy me" {
+		t.Fatalf("ctrl+a selected %q", got)
+	}
+	m, cmd = press(t, m, "ctrl+c")
+	if cmd == nil {
+		t.Fatal("copy should return a command")
+	}
+
+	// Without a clipboard tool, notat falls back to the terminal (OSC 52).
+	next, cmd := m.Update(copyResult{text: "copy me", err: clipboard.ErrNoTool})
+	m = next.(Model)
+	if cmd == nil || m.message != "Copied" {
+		t.Errorf("fallback: cmd=%v message=%q", cmd != nil, m.message)
+	}
+}
+
+func TestCursorShownOnlyInEditor(t *testing.T) {
+	m, _ := setUp(t)
+	if m.View().Cursor != nil {
+		t.Error("no cursor while the tree has focus")
+	}
+	m, _ = press(t, m, "f", "n", "enter", "ab")
+	c := m.View().Cursor
+	if c == nil || c.X != m.editorLeft()+2 || c.Y != 0 {
+		t.Errorf("cursor = %+v, want x=%d y=0", c, m.editorLeft()+2)
 	}
 }
