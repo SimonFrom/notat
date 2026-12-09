@@ -2,9 +2,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -15,6 +18,9 @@ type Config struct {
 	BaseFolder string `toml:"base_folder"`
 	// RecentFolders are notes folders opened before, newest first.
 	RecentFolders []string `toml:"recent_folders"`
+	// Keybinds are the user's changed keybinds, action name to key or keys.
+	// notat only reads them; the user edits them by hand.
+	Keybinds map[string]any `toml:"keybinds"`
 }
 
 // maxRecent is how many recent folders are remembered.
@@ -74,18 +80,75 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Save writes cfg to path, creating the folder if needed.
+// Save writes notat's own settings (base_folder and recent_folders) to
+// path, creating the file if needed. Everything else in the file, such as
+// comments and [keybinds], is kept exactly as the user wrote it.
 func Save(path string, cfg Config) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create config folder: %w", err)
+	old, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read config: %w", err)
 	}
-	f, err := os.Create(path)
+	var own strings.Builder
+	err = toml.NewEncoder(&own).Encode(struct {
+		BaseFolder    string   `toml:"base_folder"`
+		RecentFolders []string `toml:"recent_folders,omitempty"`
+	}{cfg.BaseFolder, cfg.RecentFolders})
 	if err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	if err := toml.NewEncoder(f).Encode(cfg); err != nil {
-		f.Close()
+	text := replaceTopLevel(string(old), own.String(), "base_folder", "recent_folders")
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create config folder: %w", err)
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	return f.Close()
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("write config: %w", err)
+	}
+	return nil
+}
+
+// replaceTopLevel removes the given top-level keys from a TOML document and
+// puts lines in their place (or at the top), leaving the rest untouched.
+func replaceTopLevel(doc, lines string, keys ...string) string {
+	src := strings.Split(doc, "\n")
+	var out []string
+	insertAt := -1
+	inTable := false
+	for i := 0; i < len(src); i++ {
+		line := src[i]
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[") {
+			inTable = true
+		}
+		key, value, isPair := strings.Cut(trimmed, "=")
+		if !inTable && isPair && slices.Contains(keys, strings.TrimSpace(key)) {
+			if insertAt < 0 {
+				insertAt = len(out)
+			}
+			// Skip the rest of an array written over several lines.
+			value = strings.TrimSpace(value)
+			if strings.HasPrefix(value, "[") && !strings.Contains(value, "]") {
+				for i+1 < len(src) && !strings.Contains(src[i], "]") {
+					i++
+				}
+			}
+			continue
+		}
+		out = append(out, line)
+	}
+	if insertAt < 0 {
+		insertAt = 0
+	}
+	own := strings.Split(strings.TrimRight(lines, "\n"), "\n")
+	out = append(out[:insertAt], append(own, out[insertAt:]...)...)
+	text := strings.Join(out, "\n")
+	if !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text
 }

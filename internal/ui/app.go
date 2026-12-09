@@ -14,6 +14,7 @@ import (
 
 	"github.com/SimonFrom/notat/internal/config"
 	"github.com/SimonFrom/notat/internal/editor"
+	"github.com/SimonFrom/notat/internal/keymap"
 	"github.com/SimonFrom/notat/internal/vault"
 )
 
@@ -40,6 +41,8 @@ const (
 type Model struct {
 	configPath    string
 	cfg           config.Config
+	keys          keymap.Keymap
+	keyErrors     []string // problems with keybinds in config.toml
 	screen        screen
 	width, height int
 
@@ -57,6 +60,7 @@ type Model struct {
 
 	prompt   *prompt
 	switcher *switcher // folder switcher, nil when closed
+	help     *help     // keybind help, nil when closed
 	message  string    // one-line feedback, cleared on the next key
 	isError  bool
 }
@@ -74,6 +78,10 @@ func New(configPath string) Model {
 	m.setupText = "Where should your notes live? Type a new folder, or an existing one such as an Obsidian vault."
 
 	cfg, err := config.Load(configPath)
+	if err == nil {
+		m.cfg = cfg
+	}
+	m.loadKeys()
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		// First launch: ask for a folder.
@@ -84,10 +92,24 @@ func New(configPath string) Model {
 		m.setupInput.SetValue(cfg.BaseFolder)
 		m.setupInput.CursorEnd()
 	default:
-		m.cfg = cfg
 		m.openVault(cfg.BaseFolder)
 	}
+	if len(m.keyErrors) > 0 {
+		m.fail(fmt.Errorf("config.toml: %s (%s shows all)", m.keyErrors[0], keymap.Display(m.keys.Keys(keymap.Help)[:1])))
+		if n := len(m.keyErrors) - 1; n > 0 {
+			m.message += fmt.Sprintf(" and %d more", n)
+		}
+	}
 	return m
+}
+
+// loadKeys builds the keymap from the [keybinds] in the config.
+func (m *Model) loadKeys() {
+	km, errs := keymap.New(m.cfg.Keybinds)
+	m.keys, m.keyErrors = km, nil
+	for _, err := range errs {
+		m.keyErrors = append(m.keyErrors, err.Error())
+	}
 }
 
 func newEditor() *editor.Editor {
@@ -118,8 +140,15 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.screen == screenSetup {
 			return m.updateSetup(msg)
 		}
+		if m.help != nil {
+			return m.updateHelp(msg)
+		}
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
+		}
+		if m.keys.Match(keymap.General, msg.String()) == keymap.Help {
+			m.help = &help{}
+			return nil
 		}
 		if m.switcher != nil {
 			return m.updateSwitcher(msg)
@@ -134,7 +163,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.setupInput, cmd = m.setupInput.Update(msg)
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
-	case m.prompt != nil:
+	case m.prompt != nil, m.help != nil:
 	case m.switcher != nil:
 		if m.switcher.inPath {
 			m.switcher.input, cmd = m.switcher.input.Update(msg)
@@ -146,9 +175,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 }
 
 func (m *Model) updateSetup(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "ctrl+q":
+	if m.keys.Match(keymap.General, msg.String()) == keymap.Quit {
 		return tea.Quit
+	}
+	switch msg.String() {
 	case "enter":
 		root, err := vault.OpenFolder(m.setupInput.Value())
 		if err != nil {
@@ -176,26 +206,33 @@ func (m *Model) openVault(root string) {
 }
 
 func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "ctrl+q":
+	ctx := keymap.Tree
+	if m.focus == focusEditor {
+		ctx = keymap.Editor
+	}
+	key := msg.String()
+	action := m.keys.Match(ctx, key)
+
+	switch action {
+	case keymap.Quit:
 		return m.guardUnsaved(func(*Model) tea.Cmd { return tea.Quit })
-	case "ctrl+s":
+	case keymap.Save:
 		if m.openPath != "" {
 			if err := m.save(); err != nil {
 				m.fail(err)
 			}
 		}
 		return nil
-	case "ctrl+b":
+	case keymap.ToggleFiletree:
 		m.treeHidden = !m.treeHidden
 		if m.treeHidden && m.focus == focusTree && m.openPath != "" {
 			return m.setFocus(focusEditor)
 		}
 		return nil
-	case "ctrl+o":
+	case keymap.OpenFolder:
 		m.openSwitcher()
 		return nil
-	case "ctrl+e":
+	case keymap.SwitchFocus:
 		if m.focus == focusTree {
 			return m.setFocus(focusEditor)
 		}
@@ -203,35 +240,35 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if m.focus == focusEditor {
-		return m.updateEditor(msg)
+		return m.updateEditor(msg, action)
 	}
 	if m.treeHidden {
 		return nil
 	}
-	return m.updateTree(msg)
+	return m.updateTree(key, action)
 }
 
-func (m *Model) updateTree(msg tea.KeyPressMsg) tea.Cmd {
+func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 	t := m.tree
-	switch msg.String() {
-	case "up":
+	switch action {
+	case keymap.TreeUp:
 		t.up()
-	case "down":
+	case keymap.TreeDown:
 		t.down()
-	case "left":
+	case keymap.TreeClose:
 		t.collapse()
-	case "right", "enter":
+	case keymap.TreeOpen:
 		n := t.selected()
 		switch {
 		case n == nil:
 		case !n.IsDir:
 			return m.openNote(n.Path)
-		case msg.String() == "enter":
-			t.toggle()
-		default:
+		case key == "right":
 			t.expand()
+		default:
+			t.toggle()
 		}
-	case "f":
+	case keymap.NewNote:
 		dir := t.targetDir()
 		m.askName("New note in "+m.relName(dir)+":", "", func(m *Model, name string) tea.Cmd {
 			path, err := vault.CreateNote(dir, name)
@@ -242,7 +279,7 @@ func (m *Model) updateTree(msg tea.KeyPressMsg) tea.Cmd {
 			m.reloadTree(path)
 			return m.openNote(path)
 		})
-	case "F":
+	case keymap.NewFolder:
 		dir := t.targetDir()
 		m.askName("New folder in "+m.relName(dir)+":", "", func(m *Model, name string) tea.Cmd {
 			path, err := vault.CreateFolder(dir, name)
@@ -254,7 +291,7 @@ func (m *Model) updateTree(msg tea.KeyPressMsg) tea.Cmd {
 			m.reloadTree(path)
 			return nil
 		})
-	case "r":
+	case keymap.Rename:
 		n := t.selected()
 		if n == nil {
 			return nil
@@ -273,7 +310,7 @@ func (m *Model) updateTree(msg tea.KeyPressMsg) tea.Cmd {
 			m.reloadTree(path)
 			return nil
 		})
-	case "d":
+	case keymap.DeleteItem:
 		n := t.selected()
 		if n == nil {
 			return nil
@@ -492,7 +529,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	} else {
 		text, x, y, show := m.editor.View()
 		editor = padLeft(text)
-		if show && m.prompt == nil && m.switcher == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(m.editorLeft()+x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -520,6 +557,9 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	screen := strings.Join(lines, "\n")
 	if m.switcher != nil {
 		screen = overlay(screen, m.switcher.view(m.width, m.height, m.root), m.width, m.height)
+	}
+	if m.help != nil {
+		screen = overlay(screen, m.helpView(), m.width, m.height)
 	}
 	return screen, cursor
 }
@@ -553,7 +593,10 @@ func (m Model) statusBar() string {
 	right := ""
 	if m.openPath != "" {
 		text := m.editor.Text()
-		right = fmt.Sprintf("%d words · %d characters ", vault.WordCount(text), vault.CharCount(text))
+		right = fmt.Sprintf("%d words · %d characters   ", vault.WordCount(text), vault.CharCount(text))
+	}
+	if keys := m.keys.Keys(keymap.Help); len(keys) > 0 {
+		right += "? " + keymap.Display(keys[:1]) + " Keybinds "
 	}
 	space := m.width - lipgloss.Width(left) - lipgloss.Width(state) - lipgloss.Width(right)
 	if space < 1 {

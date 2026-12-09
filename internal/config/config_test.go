@@ -91,3 +91,62 @@ func TestOpenedKeepsFolderFromOldConfig(t *testing.T) {
 		t.Errorf("RecentFolders = %q, want /new,/old", got)
 	}
 }
+
+func TestSaveKeepsUserText(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	user := `# My notat settings
+base_folder = "/old"
+recent_folders = [
+  "/old",
+  "/older",
+]
+
+[keybinds]
+# I like ctrl+w for saving
+save = "ctrl+w"
+redo = ["ctrl+r", "ctrl+y"]
+`
+	if err := os.WriteFile(path, []byte(user), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Keybinds["save"] != "ctrl+w" {
+		t.Errorf("keybinds = %v", cfg.Keybinds)
+	}
+	cfg.Opened("/new")
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	text := string(data)
+	for _, keep := range []string{"# My notat settings", "[keybinds]", "# I like ctrl+w for saving", `save = "ctrl+w"`, `redo = ["ctrl+r", "ctrl+y"]`} {
+		if !strings.Contains(text, keep) {
+			t.Errorf("lost %q:\n%s", keep, text)
+		}
+	}
+	if strings.Count(text, "base_folder") != 1 || strings.Count(text, "recent_folders") != 1 || strings.Contains(text, `"/older",`) {
+		t.Errorf("old values not replaced cleanly:\n%s", text)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("saved file can't be read: %v\n%s", err, text)
+	}
+	if got.BaseFolder != "/new" || strings.Join(got.RecentFolders, ",") != "/new,/old,/older" || got.Keybinds["save"] != "ctrl+w" {
+		t.Errorf("Load = %+v", got)
+	}
+}
+
+func TestSaveDoesNotWriteKeybinds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg := Config{BaseFolder: "/a", Keybinds: map[string]any{"save": "ctrl+w"}}
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "keybinds") {
+		t.Errorf("notat should never write keybinds itself:\n%s", data)
+	}
+}

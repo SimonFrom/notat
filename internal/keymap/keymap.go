@@ -1,0 +1,360 @@
+// Package keymap holds notat's keybinds: the defaults, the descriptions
+// shown in the help, and the user's changes from config.toml.
+package keymap
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// Action is something a keybind does. Its name is the key used in the
+// [keybinds] section of config.toml.
+type Action string
+
+const (
+	Save           Action = "save"
+	Quit           Action = "quit"
+	ToggleFiletree Action = "toggle_filetree"
+	SwitchFocus    Action = "switch_focus"
+	OpenFolder     Action = "open_folder"
+	Help           Action = "help"
+
+	TreeUp     Action = "tree_up"
+	TreeDown   Action = "tree_down"
+	TreeOpen   Action = "tree_open"
+	TreeClose  Action = "tree_close"
+	NewNote    Action = "new_note"
+	NewFolder  Action = "new_folder"
+	Rename     Action = "rename"
+	DeleteItem Action = "delete"
+	Undo       Action = "undo"
+	Redo       Action = "redo"
+	SelectAll  Action = "select_all"
+	Copy       Action = "copy"
+	WordLeft   Action = "word_left"
+	WordRight  Action = "word_right"
+	JumpUp     Action = "jump_up"
+	JumpDown   Action = "jump_down"
+	DeleteWord Action = "delete_word"
+)
+
+// Context is where a keybind works.
+type Context int
+
+const (
+	General  Context = iota // everywhere in the main screen
+	Tree                    // file tree has focus
+	Editor                  // editor has focus
+	Switcher                // folder switcher is open (fixed keys only)
+)
+
+// Names of the contexts, as shown in the help.
+var ContextNames = map[Context]string{
+	General:  "General",
+	Tree:     "File tree",
+	Editor:   "Editor",
+	Switcher: "Folder switcher",
+}
+
+// Binding is one row in the help: an action that can be changed, or a
+// fixed key (Action is empty) that is only listed.
+type Binding struct {
+	Action      Action
+	Context     Context
+	Description string
+	Keys        []string
+}
+
+// Defaults lists every keybind in the order the help shows them.
+var Defaults = []Binding{
+	{Save, General, "Save note", []string{"ctrl+s"}},
+	{Quit, General, "Quit notat", []string{"ctrl+q"}},
+	{ToggleFiletree, General, "Show or hide the file tree", []string{"ctrl+b"}},
+	{SwitchFocus, General, "Switch between file tree and editor", []string{"ctrl+e"}},
+	{OpenFolder, General, "Open another folder", []string{"ctrl+o"}},
+	{Help, General, "Show keybinds", []string{"f1"}},
+
+	{TreeUp, Tree, "Move up", []string{"up"}},
+	{TreeDown, Tree, "Move down", []string{"down"}},
+	{TreeOpen, Tree, "Open note / expand folder", []string{"enter", "right"}},
+	{TreeClose, Tree, "Collapse folder / go to parent", []string{"left"}},
+	{NewNote, Tree, "New note", []string{"f"}},
+	{NewFolder, Tree, "New folder", []string{"F"}},
+	{Rename, Tree, "Rename", []string{"r"}},
+	{DeleteItem, Tree, "Move to trash", []string{"d"}},
+
+	{Undo, Editor, "Undo", []string{"ctrl+z"}},
+	{Redo, Editor, "Redo", []string{"ctrl+y", "ctrl+shift+z"}},
+	{SelectAll, Editor, "Select all", []string{"ctrl+a"}},
+	{Copy, Editor, "Copy selection", []string{"ctrl+c"}},
+	{WordLeft, Editor, "Jump to previous word", []string{"ctrl+left"}},
+	{WordRight, Editor, "Jump to next word", []string{"ctrl+right"}},
+	{JumpUp, Editor, "Jump 10 lines up", []string{"ctrl+up"}},
+	{JumpDown, Editor, "Jump 10 lines down", []string{"ctrl+down"}},
+	{DeleteWord, Editor, "Delete word before the cursor", []string{"ctrl+backspace", "ctrl+h"}},
+	{"", Editor, "Move cursor", []string{"up", "down", "left", "right"}},
+	{"", Editor, "Start / end of line", []string{"home", "end"}},
+	{"", Editor, "Page up / down", []string{"pgup", "pgdown"}},
+	{"", Editor, "Select (with any move key)", []string{"shift+left", "shift+right", "shift+up", "shift+down"}},
+	{"", Editor, "New line", []string{"enter"}},
+	{"", Editor, "Indent", []string{"tab"}},
+	{"", Editor, "Delete character", []string{"backspace", "delete"}},
+
+	{"", Switcher, "Pick a folder", []string{"up", "down"}},
+	{"", Switcher, "Open folder", []string{"enter"}},
+	{"", Switcher, "Remove from list", []string{"delete"}},
+	{"", Switcher, "Switch between list and path", []string{"tab"}},
+	{"", Switcher, "Close", []string{"esc"}},
+}
+
+// reserved keys always keep their fixed meaning in dialogs and the editor.
+var reserved = []string{
+	"esc", "enter", "tab", "shift+tab", "backspace", "delete",
+	"up", "down", "left", "right", "home", "end", "pgup", "pgdown",
+	"shift+up", "shift+down", "shift+left", "shift+right",
+	"shift+home", "shift+end", "shift+pgup", "shift+pgdown", "space",
+}
+
+// Keymap is the keybinds in use.
+type Keymap struct {
+	bindings []Binding
+}
+
+// New returns the default keymap with the user's changes applied. Changes
+// that can't be used are reported and the default is kept.
+func New(changes map[string]any) (Keymap, []error) {
+	km := Keymap{bindings: slices.Clone(Defaults)}
+	var errs []error
+
+	names := make([]string, 0, len(changes))
+	for name := range changes {
+		names = append(names, name)
+	}
+	slices.Sort(names) // report errors in a stable order
+
+	// Apply every change that can be read, then undo the ones that clash,
+	// so swapping two keys works.
+	changed := map[int]bool{}
+	for _, name := range names {
+		i := km.index(Action(name))
+		if i < 0 {
+			errs = append(errs, fmt.Errorf("keybind %q doesn't exist", name))
+			continue
+		}
+		keys, err := parseValue(changes[name])
+		if err != nil {
+			errs = append(errs, fmt.Errorf("keybind %s: %v, using %s", name, err, Display(km.bindings[i].Keys)))
+			continue
+		}
+		km.bindings[i].Keys = keys
+		changed[i] = true
+	}
+	for clash := true; clash; {
+		clash = false
+		for i := range km.bindings {
+			if !changed[i] {
+				continue
+			}
+			if err := km.check(i, km.bindings[i].Keys); err != nil {
+				km.bindings[i].Keys = Defaults[i].Keys
+				delete(changed, i)
+				errs = append(errs, fmt.Errorf("keybind %s: %v, using %s", km.bindings[i].Action, err, Display(Defaults[i].Keys)))
+				clash = true
+				break
+			}
+		}
+	}
+	return km, errs
+}
+
+func (km Keymap) index(a Action) int {
+	if a == "" {
+		return -1
+	}
+	for i, b := range km.bindings {
+		if b.Action == a {
+			return i
+		}
+	}
+	return -1
+}
+
+// parseValue reads a config value: one key, or a list of keys.
+func parseValue(v any) ([]string, error) {
+	var raw []string
+	switch v := v.(type) {
+	case string:
+		raw = []string{v}
+	case []any:
+		for _, item := range v {
+			s, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("%v isn't a key name", item)
+			}
+			raw = append(raw, s)
+		}
+	default:
+		return nil, fmt.Errorf("%v isn't a key name", v)
+	}
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("no key given")
+	}
+	keys := make([]string, len(raw))
+	for i, r := range raw {
+		k, err := Normalize(r)
+		if err != nil {
+			return nil, err
+		}
+		keys[i] = k
+	}
+	return keys, nil
+}
+
+// check reports why binding i can't use keys.
+func (km Keymap) check(i int, keys []string) error {
+	ctx := km.bindings[i].Context
+	for _, k := range keys {
+		if ctx != Tree && slices.Contains(reserved, k) {
+			return fmt.Errorf("%s is needed for editing and dialogs", Display([]string{k}))
+		}
+		if ctx != Tree && isTyping(k) {
+			return fmt.Errorf("%s would stop that character from being typed", Display([]string{k}))
+		}
+		for j, other := range km.bindings {
+			if j == i || !overlaps(ctx, other.Context) || !slices.Contains(other.Keys, k) {
+				continue
+			}
+			by := string(other.Action)
+			if by == "" {
+				by = strings.ToLower(other.Description)
+			}
+			return fmt.Errorf("%s is already used by %s", Display([]string{k}), by)
+		}
+	}
+	return nil
+}
+
+// overlaps reports whether keys in two contexts can clash. General keys
+// work in the tree and the editor too.
+func overlaps(a, b Context) bool {
+	if a == Switcher || b == Switcher {
+		return false
+	}
+	return a == b || a == General || b == General
+}
+
+// isTyping reports whether key is a plain character that the editor types.
+func isTyping(key string) bool {
+	return utf8.RuneCountInString(key) == 1
+}
+
+// Match returns the action that key does in ctx, checking General first.
+func (km Keymap) Match(ctx Context, key string) Action {
+	for _, c := range []Context{General, ctx} {
+		for _, b := range km.bindings {
+			if b.Action != "" && b.Context == c && slices.Contains(b.Keys, key) {
+				return b.Action
+			}
+		}
+	}
+	return ""
+}
+
+// Keys returns the keys for an action.
+func (km Keymap) Keys(a Action) []string {
+	if i := km.index(a); i >= 0 {
+		return km.bindings[i].Keys
+	}
+	return nil
+}
+
+// Bindings returns every keybind in help order.
+func (km Keymap) Bindings() []Binding {
+	return km.bindings
+}
+
+var keyNames = []string{
+	"enter", "tab", "esc", "backspace", "delete", "insert", "space",
+	"up", "down", "left", "right", "home", "end", "pgup", "pgdown",
+	"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+}
+
+// Normalize checks a key name like "Ctrl+S" and returns it the way the
+// terminal reports it ("ctrl+s"). "shift+f" becomes "F".
+func Normalize(key string) (string, error) {
+	parts := strings.Split(strings.TrimSpace(key), "+")
+	if len(parts) > 1 && parts[len(parts)-1] == "" && len(parts) > 2 && parts[len(parts)-2] == "" {
+		parts = append(parts[:len(parts)-2], "+") // "ctrl++"
+	}
+	base := parts[len(parts)-1]
+	var ctrl, alt, shift bool
+	for _, p := range parts[:len(parts)-1] {
+		switch strings.ToLower(p) {
+		case "ctrl":
+			ctrl = true
+		case "alt":
+			alt = true
+		case "shift":
+			shift = true
+		default:
+			return "", fmt.Errorf("%q isn't a key name (unknown modifier %q)", key, p)
+		}
+	}
+	lower := strings.ToLower(base)
+	switch {
+	case slices.Contains(keyNames, lower):
+		base = lower
+	case utf8.RuneCountInString(base) == 1:
+		if ctrl || alt {
+			base = strings.ToLower(base)
+		} else if shift {
+			base, shift = strings.ToUpper(base), false
+		}
+	default:
+		return "", fmt.Errorf("%q isn't a key name", key)
+	}
+	var b strings.Builder
+	if ctrl {
+		b.WriteString("ctrl+")
+	}
+	if alt {
+		b.WriteString("alt+")
+	}
+	if shift {
+		b.WriteString("shift+")
+	}
+	b.WriteString(base)
+	return b.String(), nil
+}
+
+var displayNames = map[string]string{
+	"pgup": "PgUp", "pgdown": "PgDn", "esc": "Esc", "f1": "F1", "f2": "F2",
+	"f3": "F3", "f4": "F4", "f5": "F5", "f6": "F6", "f7": "F7", "f8": "F8",
+	"f9": "F9", "f10": "F10", "f11": "F11", "f12": "F12",
+	"up": "↑", "down": "↓", "left": "←", "right": "→",
+}
+
+// Display formats keys for people: "ctrl+shift+z" becomes "Ctrl+Shift+Z".
+func Display(keys []string) string {
+	out := make([]string, len(keys))
+	for i, key := range keys {
+		parts := strings.Split(key, "+")
+		if strings.HasSuffix(key, "++") {
+			parts = append(parts[:len(parts)-2], "+")
+		}
+		for j, p := range parts {
+			switch {
+			case displayNames[p] != "":
+				parts[j] = displayNames[p]
+			case j == len(parts)-1 && utf8.RuneCountInString(p) == 1 && len(parts) == 1:
+				// A plain character stays as typed: f, F, ?
+			default:
+				parts[j] = strings.ToUpper(p[:1]) + p[1:]
+			}
+		}
+		out[i] = strings.Join(parts, "+")
+	}
+	return strings.Join(out, " / ")
+}

@@ -3,14 +3,61 @@ package ui
 import (
 	"errors"
 
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/SimonFrom/notat/internal/clipboard"
+	"github.com/SimonFrom/notat/internal/keymap"
 )
 
-// updateEditor handles a key press while the editor has focus.
-func (m *Model) updateEditor(msg tea.KeyPressMsg) tea.Cmd {
+// updateEditor handles a key press while the editor has focus. action is
+// the keybind the key matched, if any.
+func (m *Model) updateEditor(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 	e := m.editor
+
+	// Shift plus a movement keybind selects, e.g. Ctrl+Shift+Left.
+	sel := false
+	if key := msg.String(); action == "" && strings.Contains(key, "shift+") {
+		switch a := m.keys.Match(keymap.Editor, strings.Replace(key, "shift+", "", 1)); a {
+		case keymap.WordLeft, keymap.WordRight, keymap.JumpUp, keymap.JumpDown:
+			action, sel = a, true
+		}
+	}
+
+	switch action {
+	case keymap.Undo:
+		if !e.Undo() {
+			m.info("Nothing to undo")
+		}
+		return nil
+	case keymap.Redo:
+		if !e.Redo() {
+			m.info("Nothing to redo")
+		}
+		return nil
+	case keymap.SelectAll:
+		e.SelectAll()
+		return nil
+	case keymap.Copy:
+		return m.copySelection()
+	case keymap.WordLeft:
+		e.WordLeft(sel)
+		return nil
+	case keymap.WordRight:
+		e.WordRight(sel)
+		return nil
+	case keymap.JumpUp:
+		e.JumpUp(sel)
+		return nil
+	case keymap.JumpDown:
+		e.JumpDown(sel)
+		return nil
+	case keymap.DeleteWord:
+		e.DeleteWord()
+		return nil
+	}
+
 	switch msg.String() {
 	case "enter":
 		e.Insert("\n")
@@ -36,18 +83,6 @@ func (m *Model) updateEditor(msg tea.KeyPressMsg) tea.Cmd {
 		e.PageUp(msg.Mod.Contains(tea.ModShift))
 	case "pgdown", "shift+pgdown":
 		e.PageDown(msg.Mod.Contains(tea.ModShift))
-	case "ctrl+a":
-		e.SelectAll()
-	case "ctrl+z":
-		if !e.Undo() {
-			m.info("Nothing to undo")
-		}
-	case "ctrl+y", "ctrl+shift+z":
-		if !e.Redo() {
-			m.info("Nothing to redo")
-		}
-	case "ctrl+c":
-		return m.copySelection()
 	default:
 		if msg.Text != "" && !msg.Mod.Contains(tea.ModCtrl) && !msg.Mod.Contains(tea.ModAlt) {
 			e.Insert(msg.Text)
