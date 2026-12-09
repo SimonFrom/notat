@@ -4,14 +4,19 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
+	"github.com/SimonFrom/notat/internal/config"
 	"github.com/SimonFrom/notat/internal/ui"
 )
 
 func main() {
-	p := tea.NewProgram(ui.New(), tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
+	configPath, err := config.DefaultPath()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "notat:", err)
+		os.Exit(1)
+	}
+	if _, err := tea.NewProgram(ui.New(configPath)).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "notat:", err)
 		os.Exit(1)
 	}
