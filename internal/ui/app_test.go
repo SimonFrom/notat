@@ -21,6 +21,7 @@ func press(t *testing.T, m Model, keys ...string) (Model, tea.Cmd) {
 		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown},
 		"left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
 		"backspace": {Code: tea.KeyBackspace}, "tab": {Code: tea.KeyTab},
+		"delete": {Code: tea.KeyDelete},
 	}
 	var cmd tea.Cmd
 	for _, k := range keys {

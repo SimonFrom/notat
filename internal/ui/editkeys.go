@@ -38,6 +38,14 @@ func (m *Model) updateEditor(msg tea.KeyPressMsg) tea.Cmd {
 		e.PageDown(msg.Mod.Contains(tea.ModShift))
 	case "ctrl+a":
 		e.SelectAll()
+	case "ctrl+z":
+		if !e.Undo() {
+			m.info("Nothing to undo")
+		}
+	case "ctrl+y", "ctrl+shift+z":
+		if !e.Redo() {
+			m.info("Nothing to redo")
+		}
 	case "ctrl+c":
 		return m.copySelection()
 	default:

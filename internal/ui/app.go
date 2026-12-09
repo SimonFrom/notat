@@ -39,6 +39,7 @@ const (
 // Model is the root model of the app.
 type Model struct {
 	configPath    string
+	cfg           config.Config
 	screen        screen
 	width, height int
 
@@ -54,9 +55,10 @@ type Model struct {
 	openPath string // note in the editor, "" if none
 	saved    string // editor content as last saved
 
-	prompt  *prompt
-	message string // one-line feedback, cleared on the next key
-	isError bool
+	prompt   *prompt
+	switcher *switcher // folder switcher, nil when closed
+	message  string    // one-line feedback, cleared on the next key
+	isError  bool
 }
 
 // New returns the root model. It opens the notes folder from the config at
@@ -82,6 +84,7 @@ func New(configPath string) Model {
 		m.setupInput.SetValue(cfg.BaseFolder)
 		m.setupInput.CursorEnd()
 	default:
+		m.cfg = cfg
 		m.openVault(cfg.BaseFolder)
 	}
 	return m
@@ -118,6 +121,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
 		}
+		if m.switcher != nil {
+			return m.updateSwitcher(msg)
+		}
 		return m.updateMain(msg)
 	}
 
@@ -129,6 +135,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
 	case m.prompt != nil:
+	case m.switcher != nil:
+		if m.switcher.inPath {
+			m.switcher.input, cmd = m.switcher.input.Update(msg)
+		}
 	case m.focus == focusEditor:
 		cmd = m.updateEditorMsg(msg)
 	}
@@ -145,7 +155,8 @@ func (m *Model) updateSetup(msg tea.KeyPressMsg) tea.Cmd {
 			m.fail(err)
 			return nil
 		}
-		if err := config.Save(m.configPath, config.Config{BaseFolder: root}); err != nil {
+		m.cfg.Opened(root)
+		if err := config.Save(m.configPath, m.cfg); err != nil {
 			m.fail(err)
 			return nil
 		}
@@ -180,6 +191,9 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 		if m.treeHidden && m.focus == focusTree && m.openPath != "" {
 			return m.setFocus(focusEditor)
 		}
+		return nil
+	case "ctrl+o":
+		m.openSwitcher()
 		return nil
 	case "ctrl+e":
 		if m.focus == focusTree {
@@ -478,7 +492,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	} else {
 		text, x, y, show := m.editor.View()
 		editor = padLeft(text)
-		if show && m.prompt == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(m.editorLeft()+x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -503,7 +517,21 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		lines = append(lines, style.Render(truncate(" "+m.message, m.width)))
 	}
 	lines = append(lines, m.statusBar())
-	return strings.Join(lines, "\n"), cursor
+	screen := strings.Join(lines, "\n")
+	if m.switcher != nil {
+		screen = overlay(screen, m.switcher.view(m.width, m.height, m.root), m.width, m.height)
+	}
+	return screen, cursor
+}
+
+// overlay draws modal centred on top of screen.
+func overlay(screen, modal string, width, height int) string {
+	x := max(0, (width-lipgloss.Width(modal))/2)
+	y := max(0, (height-lipgloss.Height(modal))/2)
+	return lipgloss.NewCompositor(
+		lipgloss.NewLayer(screen),
+		lipgloss.NewLayer(modal).X(x).Y(y).Z(1),
+	).Render()
 }
 
 // padLeft adds one space before every line.

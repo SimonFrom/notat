@@ -25,6 +25,7 @@ type Editor struct {
 	top           rowPos // first visible row
 	focused       bool
 	kinds         []lineKind // cached block kind per line; nil after an edit
+	hist          history
 
 	// Placeholder is shown, faint, when the text is empty.
 	Placeholder string
@@ -45,6 +46,7 @@ func (e *Editor) SetText(s string) {
 	}
 	e.cur, e.anchor, e.goalX, e.top = Pos{}, nil, 0, rowPos{}
 	e.kinds = nil
+	e.hist = history{}
 }
 
 // Text returns all text, lines joined with "\n".
@@ -91,6 +93,20 @@ func (e *Editor) SelectedText() string {
 	if !ok {
 		return ""
 	}
+	return e.textRange(start, end)
+}
+
+// SelectAll selects all text.
+func (e *Editor) SelectAll() {
+	e.hist.sealed = true
+	e.anchor = &Pos{}
+	last := len(e.lines) - 1
+	e.cur = Pos{last, len(e.lines[last])}
+	e.afterMove(true)
+}
+
+// textRange returns the text between start and end.
+func (e *Editor) textRange(start, end Pos) string {
 	if start.Line == end.Line {
 		return string(e.lines[start.Line][start.Col:end.Col])
 	}
@@ -105,28 +121,43 @@ func (e *Editor) SelectedText() string {
 	return b.String()
 }
 
-// SelectAll selects all text.
-func (e *Editor) SelectAll() {
-	e.anchor = &Pos{}
-	last := len(e.lines) - 1
-	e.cur = Pos{last, len(e.lines[last])}
-	e.afterMove(true)
+// replace swaps the text between start and end for s and returns the
+// position just after the new text. All edits go through here.
+func (e *Editor) replace(start, end Pos, s string) Pos {
+	parts := strings.Split(s, "\n")
+	newLines := make([][]rune, len(parts))
+	for i, p := range parts {
+		newLines[i] = []rune(p)
+	}
+	last := len(newLines) - 1
+	after := Pos{start.Line + last, len(newLines[last])}
+	if last == 0 {
+		after.Col += start.Col
+	}
+	head := append([]rune{}, e.lines[start.Line][:start.Col]...)
+	tail := append([]rune{}, e.lines[end.Line][end.Col:]...)
+	newLines[0] = append(head, newLines[0]...)
+	newLines[last] = append(newLines[last], tail...)
+
+	rest := append([][]rune{}, e.lines[end.Line+1:]...)
+	e.lines = append(append(e.lines[:start.Line], newLines...), rest...)
+	e.kinds = nil
+	return after
 }
 
-// deleteSelection removes the selected text. It reports whether there was any.
-func (e *Editor) deleteSelection() bool {
-	start, end, ok := e.selection()
-	e.anchor = nil
-	if !ok {
-		return false
+// change replaces the text between start and end with s, records it for
+// undo and puts the cursor after the new text.
+func (e *Editor) change(start, end Pos, s string, kind editKind) {
+	ed := edit{start: start, old: e.textRange(start, end), new: s, before: e.cur, kind: kind}
+	if e.anchor != nil {
+		a := *e.anchor
+		ed.anchor = &a
 	}
-	head := e.lines[start.Line][:start.Col]
-	tail := e.lines[end.Line][end.Col:]
-	line := append(append([]rune{}, head...), tail...)
-	e.lines = append(e.lines[:start.Line+1], e.lines[end.Line+1:]...)
-	e.lines[start.Line] = line
-	e.cur = start
-	return true
+	e.anchor = nil
+	e.cur = e.replace(start, end, s)
+	ed.after = e.cur
+	e.hist.record(ed)
+	e.afterMove(false)
 }
 
 // Insert types s at the cursor, replacing any selection. s may hold
@@ -134,68 +165,57 @@ func (e *Editor) deleteSelection() bool {
 func (e *Editor) Insert(s string) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
-	e.deleteSelection()
-	parts := strings.Split(s, "\n")
-	line := e.lines[e.cur.Line]
-	head := append([]rune{}, line[:e.cur.Col]...)
-	tail := append([]rune{}, line[e.cur.Col:]...)
-
-	if len(parts) == 1 {
-		e.lines[e.cur.Line] = append(append(head, []rune(parts[0])...), tail...)
-		e.cur.Col += len([]rune(parts[0]))
-	} else {
-		newLines := make([][]rune, len(parts))
-		newLines[0] = append(head, []rune(parts[0])...)
-		for i := 1; i < len(parts)-1; i++ {
-			newLines[i] = []rune(parts[i])
-		}
-		last := []rune(parts[len(parts)-1])
-		newLines[len(parts)-1] = append(last, tail...)
-
-		rest := append([][]rune{}, e.lines[e.cur.Line+1:]...)
-		e.lines = append(append(e.lines[:e.cur.Line], newLines...), rest...)
-		e.cur = Pos{e.cur.Line + len(parts) - 1, len(last)}
+	if start, end, ok := e.selection(); ok {
+		e.change(start, end, s, editOther)
+		return
 	}
-	e.afterMove(false)
+	kind := editOther
+	if len([]rune(s)) == 1 && s != "\n" {
+		kind = editType
+	}
+	e.change(e.cur, e.cur, s, kind)
 }
 
 // Backspace deletes the selection, or the character before the cursor.
 func (e *Editor) Backspace() {
-	if !e.deleteSelection() {
-		switch {
-		case e.cur.Col > 0:
-			line := e.lines[e.cur.Line]
-			e.lines[e.cur.Line] = append(line[:e.cur.Col-1:e.cur.Col-1], line[e.cur.Col:]...)
-			e.cur.Col--
-		case e.cur.Line > 0:
-			prev := e.lines[e.cur.Line-1]
-			col := len(prev)
-			e.lines[e.cur.Line-1] = append(prev[:col:col], e.lines[e.cur.Line]...)
-			e.lines = append(e.lines[:e.cur.Line], e.lines[e.cur.Line+1:]...)
-			e.cur = Pos{e.cur.Line - 1, col}
-		}
+	if start, end, ok := e.selection(); ok {
+		e.change(start, end, "", editOther)
+		return
 	}
-	e.afterMove(false)
+	prev := e.cur
+	switch {
+	case e.cur.Col > 0:
+		prev.Col--
+	case e.cur.Line > 0:
+		prev = Pos{e.cur.Line - 1, len(e.lines[e.cur.Line-1])}
+	default:
+		return
+	}
+	e.change(prev, e.cur, "", editBackspace)
 }
 
 // Delete deletes the selection, or the character after the cursor.
 func (e *Editor) Delete() {
-	if !e.deleteSelection() {
-		line := e.lines[e.cur.Line]
-		switch {
-		case e.cur.Col < len(line):
-			e.lines[e.cur.Line] = append(line[:e.cur.Col:e.cur.Col], line[e.cur.Col+1:]...)
-		case e.cur.Line < len(e.lines)-1:
-			e.lines[e.cur.Line] = append(line[:len(line):len(line)], e.lines[e.cur.Line+1]...)
-			e.lines = append(e.lines[:e.cur.Line+1], e.lines[e.cur.Line+2:]...)
-		}
+	if start, end, ok := e.selection(); ok {
+		e.change(start, end, "", editOther)
+		return
 	}
-	e.afterMove(false)
+	next := e.cur
+	switch {
+	case e.cur.Col < len(e.lines[e.cur.Line]):
+		next.Col++
+	case e.cur.Line < len(e.lines)-1:
+		next = Pos{e.cur.Line + 1, 0}
+	default:
+		return
+	}
+	e.change(e.cur, next, "", editDelete)
 }
 
 // startMove begins a cursor move. With select it starts or extends the
 // selection; without it the selection is dropped.
 func (e *Editor) startMove(sel bool) {
+	e.hist.sealed = true // moving ends the current undo step
 	if !sel {
 		e.anchor = nil
 		return
@@ -209,7 +229,6 @@ func (e *Editor) startMove(sel bool) {
 // afterMove runs after the cursor changed. Horizontal moves and edits
 // update the column the cursor aims for when moving up and down.
 func (e *Editor) afterMove(keepGoal bool) {
-	e.kinds = nil
 	if !keepGoal {
 		e.goalX = e.cursorX()
 	}
@@ -220,6 +239,7 @@ func (e *Editor) afterMove(keepGoal bool) {
 // start. Without select, it collapses a selection to its start.
 func (e *Editor) Left(sel bool) {
 	if start, _, ok := e.selection(); ok && !sel {
+		e.hist.sealed = true
 		e.anchor, e.cur = nil, start
 		e.afterMove(false)
 		return
@@ -238,6 +258,7 @@ func (e *Editor) Left(sel bool) {
 // Without select, it collapses a selection to its end.
 func (e *Editor) Right(sel bool) {
 	if _, end, ok := e.selection(); ok && !sel {
+		e.hist.sealed = true
 		e.anchor, e.cur = nil, end
 		e.afterMove(false)
 		return
