@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/SimonFrom/notat/internal/keymap"
 )
 
 // Config holds the user's settings.
@@ -97,7 +99,41 @@ func Save(path string, cfg Config) error {
 		return fmt.Errorf("write config: %w", err)
 	}
 	text := replaceTopLevel(string(old), own.String(), "base_folder", "recent_folders")
+	return writeFile(path, withKeybindsHelp(text))
+}
 
+// AddKeybindsHelp adds the commented-out keybind list to the config at
+// path if it has no [keybinds] section yet. A missing file is left alone.
+func AddKeybindsHelp(path string) error {
+	old, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	if text := withKeybindsHelp(string(old)); text != string(old) {
+		return writeFile(path, text)
+	}
+	return nil
+}
+
+// withKeybindsHelp appends the keybind template unless the document
+// already has a [keybinds] section.
+func withKeybindsHelp(doc string) string {
+	for _, line := range strings.Split(doc, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "[keybinds]") {
+			return doc
+		}
+	}
+	if doc != "" && !strings.HasSuffix(doc, "\n") {
+		doc += "\n"
+	}
+	return doc + "\n" + keymap.ConfigTemplate()
+}
+
+// writeFile replaces the file at path in one step, so it's never half written.
+func writeFile(path, text string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create config folder: %w", err)
 	}

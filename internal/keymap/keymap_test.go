@@ -3,6 +3,8 @@ package keymap
 import (
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 func TestDefaultsHaveNoClashes(t *testing.T) {
@@ -145,5 +147,39 @@ func TestDisplay(t *testing.T) {
 	}
 	if got := Display([]string{"ctrl+y", "ctrl+shift+z"}); got != "Ctrl+Y / Ctrl+Shift+Z" {
 		t.Errorf("Display list = %q", got)
+	}
+}
+
+func TestConfigTemplate(t *testing.T) {
+	tmpl := ConfigTemplate()
+	for _, b := range Defaults {
+		if b.Action == "" {
+			continue
+		}
+		line := "# " + string(b.Action) + " = "
+		i := strings.Index(tmpl, line)
+		if i < 0 {
+			t.Errorf("template is missing %s", b.Action)
+			continue
+		}
+		// Uncommenting the line gives a working keybind.
+		var changes map[string]any
+		value := strings.SplitN(tmpl[i+len(line):], "\n", 2)[0]
+		if _, err := toml.Decode(string(b.Action)+" = "+value, &changes); err != nil {
+			t.Errorf("%s: %v", b.Action, err)
+			continue
+		}
+		if _, errs := New(changes); len(errs) > 0 {
+			t.Errorf("%s: %v", b.Action, errs)
+		}
+	}
+	for _, b := range Defaults {
+		if b.Action == "" && !strings.Contains(tmpl, b.Description) {
+			t.Errorf("template doesn't list the fixed key %q", b.Description)
+		}
+	}
+	var whole map[string]any
+	if _, err := toml.Decode(tmpl, &whole); err != nil {
+		t.Errorf("template isn't valid TOML: %v", err)
 	}
 }

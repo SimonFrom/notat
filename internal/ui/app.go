@@ -80,6 +80,9 @@ func New(configPath string) Model {
 	cfg, err := config.Load(configPath)
 	if err == nil {
 		m.cfg = cfg
+		if err := config.AddKeybindsHelp(configPath); err != nil {
+			m.fail(err)
+		}
 	}
 	m.loadKeys()
 	switch {

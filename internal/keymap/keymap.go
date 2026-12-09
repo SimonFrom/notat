@@ -97,7 +97,7 @@ var Defaults = []Binding{
 	{"", Editor, "Move cursor", []string{"up", "down", "left", "right"}},
 	{"", Editor, "Start / end of line", []string{"home", "end"}},
 	{"", Editor, "Page up / down", []string{"pgup", "pgdown"}},
-	{"", Editor, "Select (with any move key)", []string{"shift+left", "shift+right", "shift+up", "shift+down"}},
+	{"", Editor, "Select text (Shift works with every move key)", []string{"shift+arrows"}},
 	{"", Editor, "New line", []string{"enter"}},
 	{"", Editor, "Indent", []string{"tab"}},
 	{"", Editor, "Delete character", []string{"backspace", "delete"}},
@@ -357,4 +357,56 @@ func Display(keys []string) string {
 		out[i] = strings.Join(parts, "+")
 	}
 	return strings.Join(out, " / ")
+}
+
+// ConfigTemplate is the [keybinds] section notat writes into a new
+// config.toml: a short explanation and every keybind that can be changed,
+// commented out, with its default key.
+func ConfigTemplate() string {
+	var b strings.Builder
+	b.WriteString(`# Keybinds
+# To change a keybind, remove the # in front of it and set a new key.
+# Only the keybinds you change need to be here; the rest use the defaults.
+#   One key:      save = "ctrl+w"
+#   Several keys: redo = ["ctrl+y", "ctrl+shift+z"]
+# Keys are written like ctrl+s, alt+enter, shift+f (or F), f1, up, pgdown.
+# Restart notat after changing keybinds. Press F1 in notat to see them all.
+[keybinds]
+`)
+	ctx := Context(-1)
+	for _, bind := range Defaults {
+		if bind.Action == "" {
+			continue
+		}
+		if bind.Context != ctx {
+			ctx = bind.Context
+			fmt.Fprintf(&b, "\n# %s\n", ContextNames[ctx])
+		}
+		fmt.Fprintf(&b, "# %s = %s\n", bind.Action, tomlKeys(bind.Keys))
+	}
+
+	b.WriteString("\n# These keys can't be changed, because editing and dialogs need them:\n")
+	ctx = Context(-1)
+	for _, bind := range Defaults {
+		if bind.Action != "" {
+			continue
+		}
+		if bind.Context != ctx {
+			ctx = bind.Context
+			fmt.Fprintf(&b, "#\n# %s\n", ContextNames[ctx])
+		}
+		fmt.Fprintf(&b, "#   %-30s %s\n", Display(bind.Keys), bind.Description)
+	}
+	return b.String()
+}
+
+func tomlKeys(keys []string) string {
+	quoted := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = fmt.Sprintf("%q", k)
+	}
+	if len(quoted) == 1 {
+		return quoted[0]
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
 }

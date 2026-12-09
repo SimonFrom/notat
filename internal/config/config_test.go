@@ -145,8 +145,76 @@ func TestSaveDoesNotWriteKeybinds(t *testing.T) {
 	if err := Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Keybinds) != 0 {
+		t.Errorf("notat should never set keybinds itself, got %v", got.Keybinds)
+	}
+}
+
+func TestNewConfigGetsKeybindsHelp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notat", "config.toml")
+	if err := Save(path, Config{BaseFolder: "/a"}); err != nil {
+		t.Fatal(err)
+	}
 	data, _ := os.ReadFile(path)
-	if strings.Contains(string(data), "keybinds") {
-		t.Errorf("notat should never write keybinds itself:\n%s", data)
+	text := string(data)
+	for _, want := range []string{"[keybinds]", "# To change a keybind", `# save = "ctrl+s"`, "# Editor"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	// Saving again doesn't add it twice.
+	if err := Save(path, Config{BaseFolder: "/b"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(path)
+	if n := strings.Count(string(data), "[keybinds]"); n != 1 {
+		t.Errorf("[keybinds] appears %d times", n)
+	}
+	if !strings.HasPrefix(string(data), `base_folder = "/b"`) {
+		t.Errorf("base_folder should stay at the top:\n%s", data)
+	}
+}
+
+func TestAddKeybindsHelp(t *testing.T) {
+	dir := t.TempDir()
+
+	old := filepath.Join(dir, "old.toml")
+	if err := os.WriteFile(old, []byte(`base_folder = "/a"`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := AddKeybindsHelp(old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, _ := os.ReadFile(old)
+	if strings.Count(string(data), "[keybinds]") != 1 || !strings.HasPrefix(string(data), "base_folder = \"/a\"\n\n# Keybinds") {
+		t.Errorf("old config:\n%s", data)
+	}
+	if cfg, err := Load(old); err != nil || cfg.BaseFolder != "/a" {
+		t.Errorf("Load = %+v, %v", cfg, err)
+	}
+
+	mine := filepath.Join(dir, "mine.toml")
+	user := "base_folder = \"/a\"\n[keybinds]\nsave = \"ctrl+w\"\n"
+	if err := os.WriteFile(mine, []byte(user), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddKeybindsHelp(mine); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(mine); string(data) != user {
+		t.Errorf("a config with [keybinds] must not change:\n%s", data)
+	}
+
+	if err := AddKeybindsHelp(filepath.Join(dir, "missing.toml")); err != nil {
+		t.Errorf("missing file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing.toml")); err == nil {
+		t.Error("a missing config should not be created")
 	}
 }
