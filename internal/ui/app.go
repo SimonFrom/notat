@@ -61,6 +61,8 @@ type Model struct {
 	prompt   *prompt
 	switcher *switcher // folder switcher, nil when closed
 	help     *help     // keybind help, nil when closed
+	finder   *finder   // Find note / Search in notes, nil when closed
+	recent   []string  // notes opened this session, newest first
 	message  string    // one-line feedback, cleared on the next key
 	isError  bool
 }
@@ -138,6 +140,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case copyResult:
 		return m.copied(msg)
+	case searchDone:
+		m.searched(msg)
+		return nil
 	case tea.KeyPressMsg:
 		m.message = ""
 		if m.screen == screenSetup {
@@ -153,6 +158,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.help = &help{}
 			return nil
 		}
+		if m.finder != nil {
+			return m.updateFinder(msg)
+		}
 		if m.switcher != nil {
 			return m.updateSwitcher(msg)
 		}
@@ -167,6 +175,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
 	case m.prompt != nil, m.help != nil:
+	case m.finder != nil:
+		cmd = m.updateFinderInput(msg)
 	case m.switcher != nil:
 		if m.switcher.inPath {
 			m.switcher.input, cmd = m.switcher.input.Update(msg)
@@ -235,6 +245,10 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 	case keymap.OpenFolder:
 		m.openSwitcher()
 		return nil
+	case keymap.FindNote:
+		return m.openFinder(findNote)
+	case keymap.SearchNotes:
+		return m.openFinder(searchNotes)
 	case keymap.SwitchFocus:
 		if m.focus == focusTree {
 			return m.setFocus(focusEditor)
@@ -309,6 +323,11 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 			if m.openPath != "" && vault.IsInside(m.openPath, old) {
 				m.openPath = path + strings.TrimPrefix(m.openPath, old)
 			}
+			for i, p := range m.recent {
+				if vault.IsInside(p, old) {
+					m.recent[i] = path + strings.TrimPrefix(p, old)
+				}
+			}
 			m.tree.renamed(old, path)
 			m.reloadTree(path)
 			return nil
@@ -341,8 +360,21 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 
 // openNote loads the note at path into the editor and focuses it.
 func (m *Model) openNote(path string) tea.Cmd {
-	if path == m.openPath {
+	return m.openNoteAt(path, nil)
+}
+
+// openNoteAt opens a note like openNote and, if at is given, puts the
+// cursor there, for example at the start of a search match.
+func (m *Model) openNoteAt(path string, at *editor.Pos) tea.Cmd {
+	show := func(m *Model) tea.Cmd {
+		m.addRecent(path)
+		if at != nil {
+			m.editor.Select(*at, *at)
+		}
 		return m.setFocus(focusEditor)
+	}
+	if path == m.openPath {
+		return show(m)
 	}
 	return m.guardUnsaved(func(m *Model) tea.Cmd {
 		content, err := vault.ReadNote(path)
@@ -353,7 +385,7 @@ func (m *Model) openNote(path string) tea.Cmd {
 		m.editor.SetText(content)
 		m.openPath = path
 		m.saved = content
-		return m.setFocus(focusEditor)
+		return show(m)
 	})
 }
 
@@ -532,7 +564,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	} else {
 		text, x, y, show := m.editor.View()
 		editor = padLeft(text)
-		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.finder == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(m.editorLeft()+x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -560,6 +592,9 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	screen := strings.Join(lines, "\n")
 	if m.switcher != nil {
 		screen = overlay(screen, m.switcher.view(m.width, m.height, m.root), m.width, m.height)
+	}
+	if m.finder != nil {
+		screen = overlay(screen, m.finderView(), m.width, m.height)
 	}
 	if m.help != nil {
 		screen = overlay(screen, m.helpView(), m.width, m.height)

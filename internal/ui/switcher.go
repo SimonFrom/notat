@@ -106,6 +106,7 @@ func (m *Model) switchFolder(root string) tea.Cmd {
 		}
 		m.closeNote()
 		m.tree = newFileTree()
+		m.recent = nil
 		m.treeHidden = false
 		m.openVault(root)
 		m.info("Opened " + tildePath(root))

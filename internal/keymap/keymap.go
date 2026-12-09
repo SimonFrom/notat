@@ -20,6 +20,8 @@ const (
 	SwitchFocus    Action = "switch_focus"
 	OpenFolder     Action = "open_folder"
 	Help           Action = "help"
+	FindNote       Action = "find_note"
+	SearchNotes    Action = "search_notes"
 
 	TreeUp     Action = "tree_up"
 	TreeDown   Action = "tree_down"
@@ -48,6 +50,7 @@ const (
 	Tree                    // file tree has focus
 	Editor                  // editor has focus
 	Switcher                // folder switcher is open (fixed keys only)
+	Finder                  // Find note or Search in notes is open (fixed keys only)
 )
 
 // Names of the contexts, as shown in the help.
@@ -56,6 +59,7 @@ var ContextNames = map[Context]string{
 	Tree:     "File tree",
 	Editor:   "Editor",
 	Switcher: "Folder switcher",
+	Finder:   "Find note and Search in notes",
 }
 
 // Binding is one row in the help: an action that can be changed, or a
@@ -75,6 +79,10 @@ var Defaults = []Binding{
 	{SwitchFocus, General, "Switch between file tree and editor", []string{"ctrl+e"}},
 	{OpenFolder, General, "Open another folder", []string{"ctrl+o"}},
 	{Help, General, "Show keybinds", []string{"f1"}},
+	{FindNote, General, "Find note or folder by name", []string{"ctrl+p"}},
+	// Not Ctrl+Shift+F: many terminals (Alacritty, GNOME Terminal, Konsole)
+	// use it for their own search, so it never reaches notat.
+	{SearchNotes, General, "Search words in all notes", []string{"ctrl+f"}},
 
 	{TreeUp, Tree, "Move up", []string{"up"}},
 	{TreeDown, Tree, "Move down", []string{"down"}},
@@ -107,6 +115,10 @@ var Defaults = []Binding{
 	{"", Switcher, "Remove from list", []string{"delete"}},
 	{"", Switcher, "Switch between list and path", []string{"tab"}},
 	{"", Switcher, "Close", []string{"esc"}},
+
+	{"", Finder, "Pick a result", []string{"up", "down", "pgup", "pgdown"}},
+	{"", Finder, "Open note or folder", []string{"enter"}},
+	{"", Finder, "Close", []string{"esc"}},
 }
 
 // reserved keys always keep their fixed meaning in dialogs and the editor.
@@ -239,7 +251,7 @@ func (km Keymap) check(i int, keys []string) error {
 // overlaps reports whether keys in two contexts can clash. General keys
 // work in the tree and the editor too.
 func overlaps(a, b Context) bool {
-	if a == Switcher || b == Switcher {
+	if a == Switcher || b == Switcher || a == Finder || b == Finder {
 		return false
 	}
 	return a == b || a == General || b == General

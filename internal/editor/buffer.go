@@ -285,3 +285,22 @@ func (e *Editor) End(sel bool) {
 	e.cur.Col = len(e.lines[e.cur.Line])
 	e.afterMove(false)
 }
+
+// Select selects from start to end and puts the cursor at end. Positions
+// outside the text are moved inside it. Used to show a search match.
+func (e *Editor) Select(start, end Pos) {
+	start, end = e.clampPos(start), e.clampPos(end)
+	e.hist.sealed = true
+	e.anchor = nil
+	if start != end {
+		e.anchor = &start
+	}
+	e.cur = end
+	e.afterMove(false)
+}
+
+func (e *Editor) clampPos(p Pos) Pos {
+	p.Line = clamp(p.Line, 0, len(e.lines)-1)
+	p.Col = clamp(p.Col, 0, len(e.lines[p.Line]))
+	return p
+}

@@ -339,3 +339,23 @@ func TestBlockKinds(t *testing.T) {
 		t.Error("kinds should update after an edit")
 	}
 }
+
+func TestSelectRange(t *testing.T) {
+	var lines []string
+	for i := 0; i < 40; i++ {
+		lines = append(lines, "line")
+	}
+	lines[30] = "find the word here"
+	e := newEditor(strings.Join(lines, "\n"), 40, 10)
+	e.Select(Pos{30, 9}, Pos{30, 13})
+	if got := e.SelectedText(); got != "word" {
+		t.Errorf("selected %q", got)
+	}
+	if _, _, y, ok := e.View(); !ok || y > 9 {
+		t.Errorf("selected line should be scrolled into view, row %d", y)
+	}
+	e.Select(Pos{99, 99}, Pos{99, 99})
+	if e.Cursor() != (Pos{39, 4}) || e.HasSelection() {
+		t.Errorf("out of range: %v", e.Cursor())
+	}
+}

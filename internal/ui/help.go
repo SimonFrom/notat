@@ -57,7 +57,7 @@ func (m *Model) updateHelp(msg tea.KeyPressMsg) tea.Cmd {
 func (m Model) helpRows() []helpRow {
 	q := strings.ToLower(strings.TrimSpace(m.help.query))
 	var rows []helpRow
-	for _, ctx := range []keymap.Context{keymap.General, keymap.Tree, keymap.Editor, keymap.Switcher} {
+	for _, ctx := range []keymap.Context{keymap.General, keymap.Tree, keymap.Editor, keymap.Switcher, keymap.Finder} {
 		var group []helpRow
 		for _, b := range m.keys.Bindings() {
 			if b.Context == ctx && matchesHelp(b, q) {
