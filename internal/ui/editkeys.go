@@ -29,7 +29,7 @@ func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 	sel := false
 	if key := msg.String(); action == "" && strings.Contains(key, "shift+") {
 		switch a := m.keys.Match(keymap.Editor, strings.Replace(key, "shift+", "", 1)); a {
-		case keymap.WordLeft, keymap.WordRight, keymap.JumpUp, keymap.JumpDown:
+		case keymap.WordLeft, keymap.WordRight, keymap.JumpUp, keymap.JumpDown, keymap.DocStart, keymap.DocEnd:
 			action, sel = a, true
 		}
 	}
@@ -61,6 +61,12 @@ func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 		return nil
 	case keymap.JumpDown:
 		e.JumpDown(sel)
+		return nil
+	case keymap.DocStart:
+		e.DocStart(sel)
+		return nil
+	case keymap.DocEnd:
+		e.DocEnd(sel)
 		return nil
 	case keymap.DeleteWord:
 		e.DeleteWord()

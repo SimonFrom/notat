@@ -359,3 +359,18 @@ func TestSelectRange(t *testing.T) {
 		t.Errorf("out of range: %v", e.Cursor())
 	}
 }
+
+func TestDocStartAndEnd(t *testing.T) {
+	e := newEditor("one\ntwo\nthree", 20, 2)
+	e.DocEnd(false)
+	if e.Cursor() != (Pos{2, 5}) {
+		t.Errorf("DocEnd: %v", e.Cursor())
+	}
+	if _, _, y, ok := e.View(); !ok || y != 1 {
+		t.Errorf("cursor row %d (%v), want it scrolled into view", y, ok)
+	}
+	e.DocStart(true)
+	if e.Cursor() != (Pos{}) || e.SelectedText() != "one\ntwo\nthree" {
+		t.Errorf("DocStart with select: %v %q", e.Cursor(), e.SelectedText())
+	}
+}

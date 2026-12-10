@@ -108,9 +108,10 @@ func (m *Model) switchFolder(root string) tea.Cmd {
 		m.tree = newFileTree()
 		m.recent = nil
 		m.treeHidden = false
-		m.openVault(root)
+		m.gitBusy = false // a running git command belongs to the old folder
+		cmd := m.openVault(root)
 		m.info("Opened " + tildePath(root))
-		return nil
+		return cmd
 	})
 }
 

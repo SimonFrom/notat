@@ -41,9 +41,19 @@ func TestHelpModal(t *testing.T) {
 		t.Fatal("F1 should open the help from the file tree")
 	}
 	view := m.View().Content
-	for _, want := range []string{"Keybinds", "General", "File tree", "Ctrl+S", "Save note", "config.toml"} {
+	for _, want := range []string{"Keybinds", "General", "Ctrl+S", "Save note", "config.toml"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("help is missing %q", want)
+		}
+	}
+	// Every group is in the list, though not all fit on one screen.
+	groups := map[string]bool{}
+	for _, r := range m.helpRows() {
+		groups[r.heading] = true
+	}
+	for _, want := range []string{"General", "File tree", "Editor"} {
+		if !groups[want] {
+			t.Errorf("help has no %q group", want)
 		}
 	}
 	if n := len(strings.Split(view, "\n")); n != 30 {

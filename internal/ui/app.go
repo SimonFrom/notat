@@ -63,6 +63,8 @@ type Model struct {
 	index          *links.Index  // every note, for resolving links
 	tabs           []tab         // open notes; the active one is in the fields above
 	active         int           // index of the active tab
+	gitBusy        bool          // a git pull or push is running
+	initCmd        tea.Cmd       // run at startup: the first git pull
 	complete       *linkComplete // notes suggested after [[, nil when hidden
 	completeOff    *editor.Pos   // [[ where the suggestions were closed with Esc
 	backlinks      int           // notes linking to the open note, -1 while counting
@@ -112,7 +114,7 @@ func New(configPath string) Model {
 		m.setupInput.SetValue(cfg.BaseFolder)
 		m.setupInput.CursorEnd()
 	default:
-		m.openVault(cfg.BaseFolder)
+		m.initCmd = m.openVault(cfg.BaseFolder)
 	}
 	if len(m.keyErrors) > 0 {
 		m.fail(fmt.Errorf("config.toml: %s (%s shows all)", m.keyErrors[0], keymap.Display(m.keys.Keys(keymap.Help)[:1])))
@@ -139,7 +141,7 @@ func newEditor() *editor.Editor {
 }
 
 func (m Model) Init() tea.Cmd {
-	return nil
+	return m.initCmd
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -161,6 +163,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case backlinksCounted:
 		m.backlinksCounted(msg)
 		return nil
+	case gitDone:
+		return m.gitFinished(msg)
 	case tea.KeyPressMsg:
 		m.message = ""
 		if m.screen == screenSetup {
@@ -228,19 +232,20 @@ func (m *Model) updateSetup(msg tea.KeyPressMsg) tea.Cmd {
 			m.fail(err)
 			return nil
 		}
-		m.openVault(root)
-		return nil
+		return m.openVault(root)
 	}
 	var cmd tea.Cmd
 	m.setupInput, cmd = m.setupInput.Update(msg)
 	return cmd
 }
 
-func (m *Model) openVault(root string) {
+// openVault shows the notes folder at root and pulls it if it's a git repo.
+func (m *Model) openVault(root string) tea.Cmd {
 	m.root = root
 	m.screen = screenMain
 	m.focus = focusTree
 	m.reloadTree("")
+	return m.gitPull(true)
 }
 
 func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
@@ -284,6 +289,10 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 		return m.openFinder(backlinksOf)
 	case keymap.CloseTab:
 		return m.closeTab()
+	case keymap.GitPull:
+		return m.gitPull(false)
+	case keymap.GitPush:
+		return m.gitPush()
 	case keymap.MoveTabLeft:
 		m.moveTab(-1)
 		return nil

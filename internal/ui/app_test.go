@@ -29,6 +29,10 @@ func press(t *testing.T, m Model, keys ...string) (Model, tea.Cmd) {
 		"ctrl+backspace":  {Code: tea.KeyBackspace, Mod: tea.ModCtrl},
 		"ctrl+shift+left": {Code: tea.KeyLeft, Mod: tea.ModCtrl | tea.ModShift},
 		"alt+left":        {Code: tea.KeyLeft, Mod: tea.ModAlt}, "alt+right": {Code: tea.KeyRight, Mod: tea.ModAlt},
+		"alt+P":             {Code: 'p', Mod: tea.ModAlt | tea.ModShift},
+		"ctrl+alt+up":       {Code: tea.KeyUp, Mod: tea.ModCtrl | tea.ModAlt},
+		"ctrl+alt+down":     {Code: tea.KeyDown, Mod: tea.ModCtrl | tea.ModAlt},
+		"ctrl+alt+shift+up": {Code: tea.KeyUp, Mod: tea.ModCtrl | tea.ModAlt | tea.ModShift},
 	}
 	var cmd tea.Cmd
 	for _, k := range keys {

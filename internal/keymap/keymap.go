@@ -28,6 +28,8 @@ const (
 	MoveTabLeft    Action = "move_tab_left"
 	MoveTabRight   Action = "move_tab_right"
 	OpenInNewTab   Action = "open_in_new_tab"
+	GitPull        Action = "git_pull"
+	GitPush        Action = "git_push"
 
 	TreeUp     Action = "tree_up"
 	TreeDown   Action = "tree_down"
@@ -47,6 +49,8 @@ const (
 	JumpDown   Action = "jump_down"
 	DeleteWord Action = "delete_word"
 	FollowLink Action = "follow_link"
+	DocStart   Action = "doc_start"
+	DocEnd     Action = "doc_end"
 )
 
 // TabActions go to tab 1 to 9, in order.
@@ -105,6 +109,8 @@ var Defaults = []Binding{
 	{TabActions[7], General, "Go to tab 8", []string{"alt+8"}},
 	{TabActions[8], General, "Go to tab 9", []string{"alt+9"}},
 	{CloseTab, General, "Close tab", []string{"alt+q"}},
+	{GitPull, General, "Git: pull", []string{"alt+p"}},
+	{GitPush, General, "Git: stage, commit and push", []string{"alt+shift+p"}},
 	{MoveTabLeft, General, "Move tab left", []string{"alt+left"}},
 	{MoveTabRight, General, "Move tab right", []string{"alt+right"}},
 
@@ -126,6 +132,8 @@ var Defaults = []Binding{
 	{WordRight, Editor, "Jump to next word", []string{"ctrl+right"}},
 	{JumpUp, Editor, "Jump 10 lines up", []string{"ctrl+up"}},
 	{JumpDown, Editor, "Jump 10 lines down", []string{"ctrl+down"}},
+	{DocStart, Editor, "Go to the start of the note", []string{"ctrl+alt+up"}},
+	{DocEnd, Editor, "Go to the end of the note", []string{"ctrl+alt+down"}},
 	{DeleteWord, Editor, "Delete word before the cursor", []string{"ctrl+backspace", "ctrl+h"}},
 	// Not Ctrl+Enter: many terminals send it as a plain Enter.
 	{FollowLink, Editor, "Follow the link under the cursor", []string{"ctrl+g"}},

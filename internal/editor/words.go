@@ -100,3 +100,18 @@ func (e *Editor) JumpUp(sel bool) {
 func (e *Editor) JumpDown(sel bool) {
 	e.downBy(jumpLines, sel)
 }
+
+// DocStart moves the cursor to the start of the text.
+func (e *Editor) DocStart(sel bool) {
+	e.startMove(sel)
+	e.cur = Pos{}
+	e.afterMove(false)
+}
+
+// DocEnd moves the cursor to the end of the text.
+func (e *Editor) DocEnd(sel bool) {
+	e.startMove(sel)
+	last := len(e.lines) - 1
+	e.cur = Pos{last, len(e.lines[last])}
+	e.afterMove(false)
+}
