@@ -32,6 +32,7 @@ const (
 	OpenInNewTab   Action = "open_in_new_tab"
 	ToggleSplit    Action = "toggle_split"
 	OpenBeside     Action = "open_beside"
+	ThemePicker    Action = "theme_picker"
 	GitPull        Action = "git_pull"
 	GitPush        Action = "git_push"
 
@@ -113,6 +114,7 @@ var Defaults = []Binding{
 	{TabActions[7], General, "Go to tab 8", []string{"alt+8"}},
 	{TabActions[8], General, "Go to tab 9", []string{"alt+9"}},
 	{CloseTab, General, "Close tab", []string{"alt+q"}},
+	{ThemePicker, General, "Pick a colour theme", []string{"f3"}},
 	{GitPull, General, "Git: pull", []string{"alt+p"}},
 	{GitPush, General, "Git: stage, commit and push", []string{"alt+shift+p"}},
 	{PrevTab, General, "Go to the tab on the left", []string{"alt+left"}},

@@ -10,7 +10,7 @@ const wheelRows = 3
 // While a dialog is open the mouse does nothing.
 func (m *Model) updateMouse(msg tea.MouseMsg) tea.Cmd {
 	if m.screen != screenMain || m.prompt != nil || m.switcher != nil ||
-		m.help != nil || m.cheat != nil || m.finder != nil {
+		m.help != nil || m.cheat != nil || m.finder != nil || m.picker != nil {
 		m.dragging = false
 		return nil
 	}

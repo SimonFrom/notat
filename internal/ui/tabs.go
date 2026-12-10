@@ -370,13 +370,13 @@ func (m Model) drawTabs(g tabGroup) string {
 		}
 		switch {
 		case sp.tab == m.active && m.focus == focusEditor:
-			b.WriteString(styles.treeCursor.Render(sp.label))
+			b.WriteString(styles.tabActive.Render(sp.label))
 		case sp.tab == m.active:
 			b.WriteString(styles.treeCursorBlurred.Render(sp.label))
 		case sp.tab == beside:
-			b.WriteString(styles.treeOpen.Render(sp.label))
+			b.WriteString(styles.tabBeside.Render(sp.label))
 		default:
-			b.WriteString(styles.faint.Render(sp.label))
+			b.WriteString(styles.tab.Render(sp.label))
 		}
 	}
 	if moreRight {

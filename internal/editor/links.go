@@ -6,8 +6,6 @@ import (
 	"github.com/SimonFrom/notat/internal/links"
 )
 
-var missingLinkStyle = Style{FG: "8"}
-
 // LinkAtCursor returns the link the cursor is on or just after.
 func (e *Editor) LinkAtCursor() (links.Link, bool) {
 	if e.lineKinds()[e.cur.Line] != kindText {

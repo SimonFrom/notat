@@ -17,6 +17,7 @@ import (
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/keymap"
 	"github.com/SimonFrom/notat/internal/links"
+	"github.com/SimonFrom/notat/internal/theme"
 	"github.com/SimonFrom/notat/internal/vault"
 )
 
@@ -44,7 +45,8 @@ type Model struct {
 	configPath    string
 	cfg           config.Config
 	keys          keymap.Keymap
-	keyErrors     []string // problems with keybinds in config.toml
+	keyErrors     []string     // problems with keybinds in config.toml
+	picker        *themePicker // the F3 theme list, nil when closed
 	screen        screen
 	width, height int
 
@@ -105,6 +107,7 @@ func New(configPath string) Model {
 		}
 	}
 	m.loadKeys()
+	m.loadTheme(m.cfg.Theme)
 	m.editor.LineNumbers = m.cfg.ShowLineNumbers()
 	m.editor.ScrollPastEnd = m.cfg.PastEnd()
 	switch {
@@ -181,6 +184,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.cheat != nil {
 			return m.updateCheatsheet(msg)
 		}
+		if m.picker != nil {
+			return m.updateThemePicker(msg)
+		}
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
 		}
@@ -190,6 +196,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		case keymap.Cheatsheet:
 			m.cheat = &help{}
+			return nil
+		case keymap.ThemePicker:
+			m.openThemePicker()
 			return nil
 		}
 		if m.finder != nil {
@@ -208,6 +217,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.setupInput, cmd = m.setupInput.Update(msg)
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
+	case m.picker != nil:
+		m.picker.input, cmd = m.picker.input.Update(msg)
 	case m.prompt != nil, m.help != nil, m.cheat != nil:
 	case m.finder != nil:
 		cmd = m.updateFinderInput(msg)
@@ -617,6 +628,7 @@ func (m Model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.Cursor = cursor
+	v.BackgroundColor, v.ForegroundColor = styles.background, styles.text
 	return v
 }
 
@@ -628,7 +640,7 @@ func (m Model) setupView() string {
 		"",
 		lipgloss.NewStyle().Width(width).Render(m.setupText),
 		"",
-		m.setupInput.View(),
+		inputView(m.setupInput),
 		"",
 	}
 	if m.message != "" {
@@ -670,7 +682,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		if m.tabBarHeight() > 0 {
 			editor = m.tabBar() + "\n" + editor
 		}
-		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.picker == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -723,6 +735,13 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	}
 	if m.help != nil {
 		screen = overlay(screen, m.helpView(), m.width, m.height)
+	}
+	if m.picker != nil {
+		inUse := m.cfg.Theme
+		if inUse == "" {
+			inUse = theme.Default
+		}
+		screen = overlay(screen, m.picker.view(m.width, m.height, inUse), m.width, m.height)
 	}
 	return screen, cursor
 }

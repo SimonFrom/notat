@@ -63,7 +63,7 @@ func (m *Model) updatePrompt(msg tea.KeyPressMsg) tea.Cmd {
 func (p *prompt) view(width int) string {
 	line := styles.prompt.Render(" " + p.text)
 	if p.hasInput {
-		line += p.input.View()
+		line += inputView(p.input)
 	}
 	return line + "  " + styles.faint.Render(p.hint)
 }

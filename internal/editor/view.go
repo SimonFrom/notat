@@ -69,10 +69,7 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 	return strings.Join(out, "\n"), cursorX, cursorY, showCursor
 }
 
-var (
-	lineNumberStyle    = Style{FG: "8"}
-	curLineNumberStyle = Style{FG: "12"}
-)
+var lineNumberStyle, curLineNumberStyle Style
 
 // gutter returns the line number shown in front of a row of line l: the
 // number on its first row, blank on wrapped rows.
@@ -112,7 +109,7 @@ func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selec
 	for _, c := range row {
 		st := c.style
 		if c.raw >= 0 && inSel(line, c.raw) {
-			st.Reverse = true
+			st = selected(st)
 		}
 		text := c.text
 		if text == "\t" {
@@ -122,7 +119,7 @@ func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selec
 		x += c.w
 	}
 	if selectedBreak {
-		add(" ", Style{Reverse: true})
+		add(" ", selected(Style{}))
 		x++
 	}
 	if fill != nil && x < width {

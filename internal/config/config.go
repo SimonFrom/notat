@@ -31,6 +31,9 @@ type Config struct {
 	// MinPaneWidth is the fewest columns each note needs side by side.
 	// Unset means DefaultMinPaneWidth.
 	MinPaneWidth *int `toml:"min_pane_width"`
+	// Theme is the colour theme's name. Empty means the terminal's colours.
+	// notat saves it when a theme is picked.
+	Theme string `toml:"theme"`
 }
 
 // DefaultMinPaneWidth is used when min_pane_width isn't set.
@@ -117,7 +120,8 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Save writes notat's own settings (base_folder and recent_folders) to
+// Save writes notat's own settings (base_folder, recent_folders and
+// theme) to
 // path, creating the file if needed. Everything else in the file, such as
 // comments and [keybinds], is kept exactly as the user wrote it.
 func Save(path string, cfg Config) error {
@@ -129,11 +133,12 @@ func Save(path string, cfg Config) error {
 	err = toml.NewEncoder(&own).Encode(struct {
 		BaseFolder    string   `toml:"base_folder"`
 		RecentFolders []string `toml:"recent_folders,omitempty"`
-	}{cfg.BaseFolder, cfg.RecentFolders})
+		Theme         string   `toml:"theme,omitempty"`
+	}{cfg.BaseFolder, cfg.RecentFolders, cfg.Theme})
 	if err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	text := replaceTopLevel(string(old), own.String(), "base_folder", "recent_folders")
+	text := replaceTopLevel(string(old), own.String(), "base_folder", "recent_folders", "theme")
 	return writeFile(path, withKeybindsHelp(text))
 }
 

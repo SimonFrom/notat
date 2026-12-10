@@ -1,0 +1,93 @@
+package theme
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBuiltins(t *testing.T) {
+	names := Names(t.TempDir())
+	if names[0] != Default || len(names) != len(builtin) {
+		t.Fatalf("names = %v", names)
+	}
+	for _, n := range names {
+		th, errs := Load("", n)
+		if len(errs) > 0 || th.Name != n {
+			t.Errorf("%s: %v", n, errs)
+		}
+		for _, r := range Roles {
+			if c := th.Color(r.Name); !validColor(c) {
+				t.Errorf("%s %s = %q", n, r.Name, c)
+			}
+		}
+	}
+	if th, _ := Load("", ""); th.Color("heading1") != "13" || th.Color("background") != "" {
+		t.Error("the default theme should be the old look")
+	}
+}
+
+func TestOwnTheme(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "mine.toml"), []byte(strings.Join([]string{
+		`# my theme`,
+		`base = "nord"`,
+		`heading = "#FF0000"   # all levels`,
+		`heading2 = 4`,
+		`link = "pink"`,
+		`hedding = "#000000"`,
+		`text = #ffffff`,
+		`nonsense`,
+	}, "\n")), 0o644)
+	os.WriteFile(filepath.Join(dir, "loop.toml"), []byte(`base = "loop2"`), 0o644)
+	os.WriteFile(filepath.Join(dir, "loop2.toml"), []byte(`base = "loop"`), 0o644)
+
+	th, errs := Load(dir, "mine")
+	if th.Color("heading1") != "#ff0000" || th.Color("heading2") != "4" {
+		t.Errorf("headings: %q %q", th.Color("heading1"), th.Color("heading2"))
+	}
+	if th.Color("background") != "#2e3440" || th.Color("link") != "#81a1c1" {
+		t.Error("colours left out should come from the base")
+	}
+	var msgs []string
+	for _, e := range errs {
+		msgs = append(msgs, e.Error())
+	}
+	all := strings.Join(msgs, "\n")
+	for _, want := range []string{"mine.toml line 5:", `"pink" is not a colour`, `line 6: unknown colour name "hedding"`, "line 7: put the value in quotes", "line 8:"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in\n%s", want, all)
+		}
+	}
+	if _, errs := Load(dir, "loop"); len(errs) != 1 || !strings.Contains(errs[0].Error(), "circle") {
+		t.Errorf("loop: %v", errs)
+	}
+	if th, errs := Load(dir, "gone"); th.Name != Default || len(errs) != 1 {
+		t.Errorf("unknown theme: %v %v", th.Name, errs)
+	}
+	if n := Names(dir); !strings.Contains(strings.Join(n, ","), "mine") {
+		t.Errorf("names = %v", n)
+	}
+}
+
+func TestTemplateLoads(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "copy.toml"), []byte(Template(dir, "gruvbox-dark")), 0o644)
+	th, errs := Load(dir, "copy")
+	if len(errs) > 0 || th.Color("background") != "#282828" {
+		t.Errorf("template: %v %q", errs, th.Color("background"))
+	}
+	// Every line uncommented must load too.
+	lines := strings.Split(Template(dir, "nord"), "\n")
+	for i, l := range lines {
+		if f := strings.Fields(l); len(f) > 1 && f[0] == "#" && isRole(f[1]) {
+			lines[i] = strings.TrimPrefix(l, "# ")
+		}
+	}
+	text := strings.Join(lines, "\n")
+	os.WriteFile(filepath.Join(dir, "open.toml"), []byte(text), 0o644)
+	if _, errs := Load(dir, "open"); len(errs) > 0 {
+		t.Errorf("uncommented template: %v", errs)
+	}
+}

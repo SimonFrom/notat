@@ -253,7 +253,7 @@ func (m Model) completeView() string {
 	}
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("12")).
+		BorderForeground(styles.border.GetForeground()).
 		Render(strings.Join(lines, "\n"))
 }
 
@@ -262,10 +262,10 @@ func (m Model) completeView() string {
 func completeRow(item finderItem, picked bool, w int) string {
 	base := lipgloss.NewStyle()
 	if picked {
-		base = base.Reverse(true)
+		base = styles.popupSelected
 	}
-	faint := base.Faint(true)
-	match := base.Bold(true).Foreground(lipgloss.Color("11"))
+	faint := base.Inherit(styles.faint)
+	match := base.Inherit(styles.match)
 	marked := map[int]bool{}
 	for _, p := range item.marks {
 		marked[p] = true

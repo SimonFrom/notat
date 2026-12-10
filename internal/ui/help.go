@@ -163,7 +163,7 @@ func (m Model) helpView() string {
 	}
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("12")).
+		BorderForeground(styles.border.GetForeground()).
 		Padding(0, 1).
 		Render(strings.Join(lines, "\n"))
 }

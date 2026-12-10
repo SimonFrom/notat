@@ -1,8 +1,11 @@
 package editor
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/SimonFrom/notat/internal/theme"
 )
 
 // Style is how a cell is drawn. It's a plain value so cells with the same
@@ -12,28 +15,68 @@ type Style struct {
 	FG, BG                                          string // colour numbers, "" for the default
 }
 
-// Colours use the terminal's own palette (0-15) where possible, so they
-// follow the terminal theme.
+// The editor's colours. SetTheme fills them in; until then they are the
+// default theme's.
 var (
-	headingStyles = [6]Style{
-		{Bold: true, FG: "13"},
-		{Bold: true, FG: "12"},
-		{Bold: true, FG: "14"},
-		{Bold: true, FG: "10"},
-		{Bold: true, FG: "11"},
-		{Bold: true, FG: "9"},
-	}
-	codeBG        = "236"
-	markerStyle   = Style{FG: "12"} // bullets, task boxes, list numbers
-	quoteStyle    = Style{FG: "8"}  // quote bar
-	ruleStyle     = Style{FG: "8"}  // horizontal rule
-	linkStyle     = Style{FG: "12", Underline: true}
-	wikiStyle     = Style{FG: "14"}
-	highlightBG   = "3"
-	highlightFG   = "0"
-	faintStyle    = Style{Faint: true}
-	doneTaskStyle = Style{Faint: true, Strike: true}
+	headingStyles    [6]Style
+	codeBG           string
+	markerStyle      Style // bullets, task boxes, list numbers
+	quoteStyle       Style // quote bar
+	ruleStyle        Style // horizontal rule
+	linkStyle        Style
+	wikiStyle        Style
+	missingLinkStyle Style
+	tagStyle         Style
+	highlightBG      string
+	highlightFG      string
+	boldFG, italicFG string
+	selectionBG      string // "" shows the selection reversed
+	faintStyle       Style
+	doneTaskStyle    Style
 )
+
+func init() {
+	t, _ := theme.Load("", theme.Default)
+	SetTheme(t)
+}
+
+// SetTheme colours every editor with t.
+func SetTheme(t theme.Theme) {
+	c := t.Color
+	for i := range headingStyles {
+		headingStyles[i] = Style{Bold: true, FG: c(fmt.Sprintf("heading%d", i+1))}
+	}
+	codeBG = c("code")
+	markerStyle = Style{FG: c("list_marker")}
+	quoteStyle = Style{FG: c("quote")}
+	ruleStyle = Style{FG: c("separator")}
+	linkStyle = Style{FG: c("link"), Underline: true}
+	wikiStyle = Style{FG: c("wikilink")}
+	missingLinkStyle = Style{FG: c("missing_link")}
+	tagStyle = Style{FG: c("tag")}
+	highlightBG, highlightFG = c("highlight"), c("highlight_text")
+	boldFG, italicFG = c("bold"), c("italic")
+	selectionBG = c("selection")
+	faintStyle = Style{Faint: true}
+	if f := c("faint"); f != "" {
+		faintStyle = Style{FG: f}
+	}
+	doneTaskStyle = faintStyle
+	doneTaskStyle.Strike = true
+	lineNumberStyle = Style{FG: c("line_number")}
+	curLineNumberStyle = Style{FG: c("cursor_line")}
+	clear(styleCache)
+}
+
+// selected is st drawn as part of the selection.
+func selected(st Style) Style {
+	if selectionBG == "" {
+		st.Reverse = true
+	} else {
+		st.BG = selectionBG
+	}
+	return st
+}
 
 // lineKind is what kind of block a line belongs to.
 type lineKind int
@@ -113,7 +156,8 @@ func previewLine(line []rune, kind lineKind, width int) []cell {
 		// Hide the ``` and show the language name, if any.
 		lang := strings.TrimLeft(string(line), " `~")
 		start := len(line) - len([]rune(lang))
-		st := Style{BG: codeBG, Faint: true}
+		st := faintStyle
+		st.BG = codeBG
 		var cells []cell
 		for i, r := range []rune(lang) {
 			cells = append(cells, cell{text: string(r), style: st, raw: start + i})
@@ -298,12 +342,24 @@ func inline(s []rune, off int, base Style) []cell {
 					st := base
 					st.Italic = st.Italic || n != 2
 					st.Bold = st.Bold || n >= 2
+					if st.FG == "" && n >= 2 {
+						st.FG = boldFG
+					}
+					if st.FG == "" && n != 2 {
+						st.FG = italicFG
+					}
 					cells = append(cells, inline(s[i+n:j], off+i+n, st)...)
 					i = j + n
 					continue
 				}
 			}
 			emit(s[i:i+n], off+i, base)
+			i += n
+			continue
+
+		case r == '#' && (i == 0 || unicode.IsSpace(s[i-1])) && tagLen(s, i+1) > 0:
+			n := 1 + tagLen(s, i+1)
+			emit(s[i:i+n], off+i, merge(base, tagStyle))
 			i += n
 			continue
 
@@ -324,6 +380,24 @@ func inline(s []rune, off int, base Style) []cell {
 		i++
 	}
 	return cells
+}
+
+// tagLen is the length of the tag name starting at s[i], 0 if there is
+// none. Like Obsidian, a tag needs one character that isn't a digit.
+func tagLen(s []rune, i int) int {
+	n, letters := 0, false
+	for i+n < len(s) {
+		r := s[i+n]
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_-/", r) {
+			break
+		}
+		letters = letters || !unicode.IsDigit(r)
+		n++
+	}
+	if !letters {
+		return 0
+	}
+	return n
 }
 
 // runLen counts how many times s[i] repeats from i.

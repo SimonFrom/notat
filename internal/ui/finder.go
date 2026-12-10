@@ -352,7 +352,7 @@ func (m Model) finderView() string {
 	}
 	if f.mode != backlinksOf {
 		f.input.SetWidth(w - 4)
-		input = f.input.View()
+		input = inputView(f.input)
 	}
 	lines := []string{
 		styles.title.Render(title),
@@ -389,7 +389,7 @@ func (m Model) finderView() string {
 	}
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("12")).
+		BorderForeground(styles.border.GetForeground()).
 		Padding(0, 1).
 		Render(strings.Join(lines, "\n"))
 }
@@ -398,10 +398,10 @@ func (m Model) finderView() string {
 func (m Model) finderRow(item finderItem, picked bool, w int) string {
 	base := lipgloss.NewStyle()
 	if picked {
-		base = base.Reverse(true)
+		base = styles.popupSelected
 	}
-	faint := base.Faint(true)
-	match := base.Bold(true).Foreground(lipgloss.Color("11"))
+	faint := base.Inherit(styles.faint)
+	match := base.Inherit(styles.match)
 
 	switch {
 	case item.heading:
