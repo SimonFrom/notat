@@ -65,6 +65,10 @@ func (e *Editor) wordEnd(p Pos) Pos {
 
 // WordLeft moves the cursor to the start of the previous word.
 func (e *Editor) WordLeft(sel bool) {
+	if e.MultiCursor() && !sel {
+		e.multiMove(func(line []rune, col int, _ Pos) int { return wordStartIn(line, col) })
+		return
+	}
 	e.startMove(sel)
 	e.cur = e.wordStart(e.cur)
 	e.afterMove(false)
@@ -72,6 +76,10 @@ func (e *Editor) WordLeft(sel bool) {
 
 // WordRight moves the cursor to the end of the next word.
 func (e *Editor) WordRight(sel bool) {
+	if e.MultiCursor() && !sel {
+		e.multiMove(func(line []rune, col int, _ Pos) int { return wordEndIn(line, col) })
+		return
+	}
 	e.startMove(sel)
 	e.cur = e.wordEnd(e.cur)
 	e.afterMove(false)
@@ -80,6 +88,10 @@ func (e *Editor) WordRight(sel bool) {
 // DeleteWord deletes the selection, or the word before the cursor. It is
 // one undo step.
 func (e *Editor) DeleteWord() {
+	if e.MultiCursor() {
+		e.multiDeleteWord()
+		return
+	}
 	if start, end, ok := e.selection(); ok {
 		e.change(start, end, "", editOther)
 		return

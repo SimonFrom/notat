@@ -39,7 +39,7 @@ func (e *Editor) Blur() { e.focused = false }
 
 // rawLine reports whether line i is shown as raw markdown.
 func (e *Editor) rawLine(i int) bool {
-	return e.focused && i == e.cur.Line
+	return e.focused && (i == e.cur.Line || e.extraOn(i))
 }
 
 // cells returns how line i is drawn: raw or as live preview.

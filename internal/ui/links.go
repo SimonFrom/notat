@@ -161,7 +161,7 @@ const completeRows = 8
 // editor changed.
 func (m *Model) updateCompletion() {
 	query, start, ok := m.editor.LinkQuery()
-	if !ok {
+	if !ok || m.editor.MultiCursor() {
 		m.complete, m.completeOff = nil, nil
 		return
 	}

@@ -30,6 +30,8 @@ func press(t *testing.T, m Model, keys ...string) (Model, tea.Cmd) {
 		"ctrl+shift+left": {Code: tea.KeyLeft, Mod: tea.ModCtrl | tea.ModShift},
 		"alt+left":        {Code: tea.KeyLeft, Mod: tea.ModAlt}, "alt+right": {Code: tea.KeyRight, Mod: tea.ModAlt},
 		"alt+shift+left":    {Code: tea.KeyLeft, Mod: tea.ModAlt | tea.ModShift},
+		"alt+up":            {Code: tea.KeyUp, Mod: tea.ModAlt},
+		"alt+down":          {Code: tea.KeyDown, Mod: tea.ModAlt},
 		"alt+shift+right":   {Code: tea.KeyRight, Mod: tea.ModAlt | tea.ModShift},
 		"alt+P":             {Code: 'p', Mod: tea.ModAlt | tea.ModShift},
 		"alt+T":             {Code: 't', Mod: tea.ModAlt | tea.ModShift},

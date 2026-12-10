@@ -30,6 +30,8 @@ type Editor struct {
 	focused       bool
 	kinds         []lineKind // cached block kind per line; nil after an edit
 	hist          history
+	extra         []Pos // more cursors, each on its own line (multicursor.go)
+	multiCol      int   // column the first cursor was at when more were added
 
 	// Placeholder is shown, faint, when the text is empty.
 	Placeholder string
@@ -57,6 +59,7 @@ func (e *Editor) SetText(s string) {
 		e.lines[i] = []rune(p)
 	}
 	e.cur, e.anchor, e.goalX, e.top = Pos{}, nil, 0, rowPos{}
+	e.extra = nil
 	e.kinds = nil
 	e.hist = history{}
 }
@@ -111,6 +114,7 @@ func (e *Editor) SelectedText() string {
 // SelectAll selects all text.
 func (e *Editor) SelectAll() {
 	e.hist.sealed = true
+	e.extra = nil
 	e.anchor = &Pos{}
 	last := len(e.lines) - 1
 	e.cur = Pos{last, len(e.lines[last])}
@@ -160,6 +164,7 @@ func (e *Editor) replace(start, end Pos, s string) Pos {
 // change replaces the text between start and end with s, records it for
 // undo and puts the cursor after the new text.
 func (e *Editor) change(start, end Pos, s string, kind editKind) {
+	e.extra = nil
 	ed := edit{start: start, old: e.textRange(start, end), new: s, before: e.cur, kind: kind}
 	if e.anchor != nil {
 		a := *e.anchor
@@ -175,6 +180,10 @@ func (e *Editor) change(start, end Pos, s string, kind editKind) {
 // Insert types s at the cursor, replacing any selection. s may hold
 // several lines.
 func (e *Editor) Insert(s string) {
+	if e.MultiCursor() && multiText(s) {
+		e.multiInsert(s)
+		return
+	}
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
 	if start, end, ok := e.selection(); ok {
@@ -190,6 +199,10 @@ func (e *Editor) Insert(s string) {
 
 // Backspace deletes the selection, or the character before the cursor.
 func (e *Editor) Backspace() {
+	if e.MultiCursor() {
+		e.multiBackspace()
+		return
+	}
 	if start, end, ok := e.selection(); ok {
 		e.change(start, end, "", editOther)
 		return
@@ -208,6 +221,10 @@ func (e *Editor) Backspace() {
 
 // Delete deletes the selection, or the character after the cursor.
 func (e *Editor) Delete() {
+	if e.MultiCursor() {
+		e.multiDelete()
+		return
+	}
 	if start, end, ok := e.selection(); ok {
 		e.change(start, end, "", editOther)
 		return
@@ -228,6 +245,7 @@ func (e *Editor) Delete() {
 // selection; without it the selection is dropped.
 func (e *Editor) startMove(sel bool) {
 	e.hist.sealed = true // moving ends the current undo step
+	e.extra = nil
 	if !sel {
 		e.anchor = nil
 		return
@@ -250,6 +268,10 @@ func (e *Editor) afterMove(keepGoal bool) {
 // Left moves the cursor one character left, to the previous line at the
 // start. Without select, it collapses a selection to its start.
 func (e *Editor) Left(sel bool) {
+	if e.MultiCursor() && !sel {
+		e.multiMove(func(_ []rune, col int, _ Pos) int { return max(0, col-1) })
+		return
+	}
 	if start, _, ok := e.selection(); ok && !sel {
 		e.hist.sealed = true
 		e.anchor, e.cur = nil, start
@@ -269,6 +291,10 @@ func (e *Editor) Left(sel bool) {
 // Right moves the cursor one character right, to the next line at the end.
 // Without select, it collapses a selection to its end.
 func (e *Editor) Right(sel bool) {
+	if e.MultiCursor() && !sel {
+		e.multiMove(func(line []rune, col int, _ Pos) int { return min(len(line), col+1) })
+		return
+	}
 	if _, end, ok := e.selection(); ok && !sel {
 		e.hist.sealed = true
 		e.anchor, e.cur = nil, end
@@ -286,6 +312,10 @@ func (e *Editor) Right(sel bool) {
 
 // Home moves the cursor to the start of the line.
 func (e *Editor) Home(sel bool) {
+	if e.MultiCursor() && !sel {
+		e.multiMove(func([]rune, int, Pos) int { return 0 })
+		return
+	}
 	e.startMove(sel)
 	e.cur.Col = 0
 	e.afterMove(false)
@@ -293,6 +323,10 @@ func (e *Editor) Home(sel bool) {
 
 // End moves the cursor to the end of the line.
 func (e *Editor) End(sel bool) {
+	if e.MultiCursor() && !sel {
+		e.multiMove(func(line []rune, _ int, _ Pos) int { return len(line) })
+		return
+	}
 	e.startMove(sel)
 	e.cur.Col = len(e.lines[e.cur.Line])
 	e.afterMove(false)
@@ -303,6 +337,7 @@ func (e *Editor) End(sel bool) {
 func (e *Editor) Select(start, end Pos) {
 	start, end = e.clampPos(start), e.clampPos(end)
 	e.hist.sealed = true
+	e.extra = nil
 	e.anchor = nil
 	if start != end {
 		e.anchor = &start

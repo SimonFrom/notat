@@ -60,8 +60,13 @@ func TestSwitcherOpensNewFolder(t *testing.T) {
 	if cfg.BaseFolder != second || strings.Join(cfg.RecentFolders, ",") != second+","+first {
 		t.Errorf("config = %+v", cfg)
 	}
-	if again := New(m.configPath); again.root != second {
-		t.Error("the new folder should be opened on the next launch")
+	// With two folders the next launch asks which one, the last one first.
+	again := New(m.configPath)
+	if again.splash == nil || again.splash.folders[0] != second {
+		t.Fatal("the next launch should offer the new folder first")
+	}
+	if again, _ = press(t, again, "enter"); again.root != second {
+		t.Error("enter should open the new folder")
 	}
 
 	// Pick the first folder from the list.

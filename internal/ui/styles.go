@@ -18,7 +18,7 @@ var styles struct {
 	statusBar, saved, unsaved                                    lipgloss.Style
 	message, errorMsg, prompt                                    lipgloss.Style
 	tabActive, tab, tabBeside                                    lipgloss.Style
-	border, popupSelected, match                                 lipgloss.Style
+	border, popupSelected, match, logo                           lipgloss.Style
 	background, text                                             color.Color // nil: the terminal's own
 	input                                                        textinput.Styles
 }
@@ -74,6 +74,7 @@ func useTheme(t theme.Theme) {
 	styles.separator = fg("separator")
 	styles.faint = faint
 	styles.title = plain.Bold(true)
+	styles.logo = fg("heading1").Bold(true)
 	styles.statusBar = bar
 	styles.saved = bar.Foreground(c("saved"))
 	styles.unsaved = bar.Foreground(c("unsaved"))

@@ -29,8 +29,9 @@ const (
 type screen int
 
 const (
-	screenSetup screen = iota // choosing the notes folder
-	screenMain                // file tree and editor
+	screenSetup  screen = iota // choosing the notes folder
+	screenMain                 // file tree and editor
+	screenSplash               // logo and a list of vaults to open
 )
 
 type focus int
@@ -78,6 +79,7 @@ type Model struct {
 
 	prompt   *prompt
 	switcher *switcher // folder switcher, nil when closed
+	splash   *splash   // start screen, nil when not shown
 	help     *help     // keybind help, nil when closed
 	cheat    *help     // markdown cheatsheet, nil when closed
 	finder   *finder   // Find note / Search in notes, nil when closed
@@ -119,6 +121,9 @@ func New(configPath string) Model {
 		m.setupText = fmt.Sprintf("Your notes folder %s doesn't exist anymore. Choose a folder:", cfg.BaseFolder)
 		m.setupInput.SetValue(cfg.BaseFolder)
 		m.setupInput.CursorEnd()
+	case len(startFolders(cfg)) > 1:
+		m.screen = screenSplash
+		m.splash = &splash{folders: startFolders(cfg)}
 	default:
 		m.initCmd = m.openVault(cfg.BaseFolder)
 	}
@@ -177,6 +182,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.message = ""
 		if m.screen == screenSetup {
 			return m.updateSetup(msg)
+		}
+		if m.screen == screenSplash {
+			return m.updateSplash(msg)
 		}
 		if m.help != nil {
 			return m.updateHelp(msg)
@@ -618,9 +626,12 @@ func (m Model) View() tea.View {
 	var content string
 	var cursor *tea.Cursor
 	if m.width > 0 {
-		if m.screen == screenSetup {
+		switch m.screen {
+		case screenSetup:
 			content = m.setupView()
-		} else {
+		case screenSplash:
+			content = m.splashView()
+		default:
 			content, cursor = m.mainView()
 		}
 	}
@@ -635,14 +646,18 @@ func (m Model) View() tea.View {
 func (m Model) setupView() string {
 	width := min(70, m.width-4)
 	m.setupInput.SetWidth(width - 2)
-	parts := []string{
+	var parts []string
+	if l := logoView(m.width-2, m.height-14); l != "" {
+		parts = append(parts, l, "", "")
+	}
+	parts = append(parts,
 		styles.title.Render("Welcome to notat"),
 		"",
 		lipgloss.NewStyle().Width(width).Render(m.setupText),
 		"",
 		inputView(m.setupInput),
 		"",
-	}
+	)
 	if m.message != "" {
 		parts = append(parts, styles.errorMsg.Width(width).Render(m.message), "")
 	}
@@ -662,8 +677,11 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	var popup string // suggested notes while a [[link is typed
 	var popX, popY int
 	if m.openPath == "" {
-		editor = lipgloss.Place(ew, h, lipgloss.Center, lipgloss.Center,
-			styles.faint.Render("No note open. Pick one in the file tree, or press f to create one."))
+		hint := styles.faint.Render("No note open. Pick one in the file tree, or press f to create one.")
+		if l := logoView(ew-2, h-4); l != "" {
+			hint = lipgloss.JoinVertical(lipgloss.Center, l, "", "", hint)
+		}
+		editor = lipgloss.Place(ew, h, lipgloss.Center, lipgloss.Center, hint)
 	} else {
 		var x, y int
 		var show bool
@@ -770,6 +788,9 @@ func (m Model) statusBar() string {
 			state = styles.unsaved.Render("  ● Unsaved")
 		} else {
 			state = styles.saved.Render("  ✓ Saved")
+		}
+		if n := m.editor.Cursors(); n > 1 {
+			state += styles.statusBar.Render(fmt.Sprintf("  %d cursors · Esc for one", n))
 		}
 	}
 	right := ""

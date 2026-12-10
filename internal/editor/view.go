@@ -55,8 +55,13 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 		}
 		for ; r < len(rows) && len(out) < e.height; r++ {
 			// A selected line break shows as one selected space.
-			selectedBreak := r == len(rows)-1 && inSel(l, len(e.lines[l]))
-			row := drawRow(rows[r], l, inSel, fill, selectedBreak, e.textWidth())
+			lastRow := r == len(rows)-1
+			selectedBreak := lastRow && inSel(l, len(e.lines[l]))
+			caretAtEnd := lastRow && e.focused && e.extraAt(l, len(e.lines[l]))
+			row := drawRow(rows[r], l, inSel, fill, selectedBreak, e.textWidth(), e.caretAt)
+			if caretAtEnd {
+				row += caret(Style{}).lipgloss().Render(" ")
+			}
 			out = append(out, e.gutter(l, r == 0)+row)
 			if e.focused && l == e.cur.Line && r == cr {
 				cursorX, cursorY, showCursor = e.gutterWidth()+cx, len(out)-1, true
@@ -88,7 +93,18 @@ func (e *Editor) gutter(l int, first bool) string {
 	return st.lipgloss().Render(fmt.Sprintf("%*d", w-1, l+1)) + " "
 }
 
-func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selectedBreak bool, width int) string {
+// caretAt reports whether an extra cursor is drawn on line at col.
+func (e *Editor) caretAt(line, col int) bool {
+	return e.focused && len(e.extra) > 0 && e.extraAt(line, col)
+}
+
+// caret is how an extra cursor looks: the cell under it reversed.
+func caret(st Style) Style {
+	st.Reverse = !st.Reverse
+	return st
+}
+
+func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selectedBreak bool, width int, caretAt func(int, int) bool) string {
 	var b strings.Builder
 	var group strings.Builder
 	var groupStyle Style
@@ -110,6 +126,9 @@ func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selec
 		st := c.style
 		if c.raw >= 0 && inSel(line, c.raw) {
 			st = selected(st)
+		}
+		if c.raw >= 0 && caretAt != nil && caretAt(line, c.raw) {
+			st = caret(st)
 		}
 		text := c.text
 		if text == "\t" {

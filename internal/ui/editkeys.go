@@ -35,6 +35,16 @@ func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 	}
 
 	switch action {
+	case keymap.CursorAbove:
+		if !e.AddCursorAbove() {
+			m.info("No line above")
+		}
+		return nil
+	case keymap.CursorBelow:
+		if !e.AddCursorBelow() {
+			m.info("No line below")
+		}
+		return nil
 	case keymap.Undo:
 		if !e.Undo() {
 			m.info("Nothing to undo")
@@ -76,6 +86,8 @@ func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 	}
 
 	switch msg.String() {
+	case "esc":
+		e.SingleCursor()
 	case "enter":
 		e.Newline()
 	case "tab":

@@ -14,6 +14,7 @@ const (
 	editType                      // typing one character
 	editBackspace                 // Backspace without a selection
 	editDelete                    // Delete without a selection
+	editMulti                     // typing or deleting with several cursors
 )
 
 // edit is one undoable change: the text at start was old and became new.
@@ -47,6 +48,8 @@ func (h *history) record(ed edit) {
 			prev.old = ed.old + prev.old
 		case editDelete:
 			prev.old += ed.old
+		case editMulti:
+			prev.new = ed.new
 		}
 		prev.after = ed.after
 		return
@@ -63,6 +66,9 @@ func (h *history) record(ed edit) {
 func canMerge(prev, ed edit) bool {
 	if ed.kind == editOther || ed.kind != prev.kind || ed.before != prev.after || prev.anchor != nil {
 		return false
+	}
+	if ed.kind == editMulti {
+		return ed.start == prev.start && ed.old == prev.new
 	}
 	if ed.kind == editType {
 		last, _ := utf8.DecodeLastRuneInString(prev.new)
@@ -91,6 +97,7 @@ func (e *Editor) Undo() bool {
 	}
 	ed := h.undo[n-1]
 	h.undo = h.undo[:n-1]
+	e.extra = nil
 	e.replace(ed.start, endOf(ed.start, ed.new), ed.old)
 	e.cur, e.anchor = ed.before, nil
 	if ed.anchor != nil {
@@ -112,6 +119,7 @@ func (e *Editor) Redo() bool {
 	}
 	ed := h.redo[n-1]
 	h.redo = h.redo[:n-1]
+	e.extra = nil
 	e.replace(ed.start, endOf(ed.start, ed.old), ed.new)
 	e.cur, e.anchor = ed.after, nil
 	h.undo = append(h.undo, ed)
