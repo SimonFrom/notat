@@ -20,6 +20,7 @@ const (
 	SwitchFocus    Action = "switch_focus"
 	OpenFolder     Action = "open_folder"
 	Help           Action = "help"
+	Cheatsheet     Action = "cheatsheet"
 	FindNote       Action = "find_note"
 	SearchNotes    Action = "search_notes"
 
@@ -79,6 +80,7 @@ var Defaults = []Binding{
 	{SwitchFocus, General, "Switch between file tree and editor", []string{"ctrl+e"}},
 	{OpenFolder, General, "Open another folder", []string{"ctrl+o"}},
 	{Help, General, "Show keybinds", []string{"f1"}},
+	{Cheatsheet, General, "Show markdown cheatsheet", []string{"f2"}},
 	{FindNote, General, "Find note or folder by name", []string{"ctrl+p"}},
 	// Not Ctrl+Shift+F: many terminals (Alacritty, GNOME Terminal, Konsole)
 	// use it for their own search, so it never reaches notat.

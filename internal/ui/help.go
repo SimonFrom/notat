@@ -10,7 +10,7 @@ import (
 	"github.com/SimonFrom/notat/internal/keymap"
 )
 
-// help is the keybind help modal.
+// help is the keybind help modal. The markdown cheatsheet uses it too.
 type help struct {
 	query  string
 	offset int // first visible row
@@ -23,12 +23,20 @@ type helpRow struct {
 }
 
 func (m *Model) updateHelp(msg tea.KeyPressMsg) tea.Cmd {
-	h := m.help
 	key := msg.String()
-	page := max(1, m.helpListHeight()-1)
-	switch {
-	case key == "esc" || m.keys.Match(keymap.General, key) == keymap.Help:
+	if key == "esc" || m.keys.Match(keymap.General, key) == keymap.Help {
 		m.help = nil
+		return nil
+	}
+	m.help.update(msg, max(1, m.helpListHeight()-1))
+	m.help.offset = clamp(m.help.offset, 0, max(0, len(m.helpRows())-m.helpListHeight()))
+	return nil
+}
+
+// update handles searching and scrolling in a searchable list modal. The
+// caller clamps offset to the list.
+func (h *help) update(msg tea.KeyPressMsg, page int) {
+	switch key := msg.String(); {
 	case key == "backspace":
 		if r := []rune(h.query); len(r) > 0 {
 			h.query = string(r[:len(r)-1])
@@ -46,10 +54,6 @@ func (m *Model) updateHelp(msg tea.KeyPressMsg) tea.Cmd {
 		h.query += msg.Text
 		h.offset = 0
 	}
-	if m.help != nil {
-		h.offset = clamp(h.offset, 0, max(0, len(m.helpRows())-m.helpListHeight()))
-	}
-	return nil
 }
 
 // helpRows returns the keybinds that match the search, grouped. The

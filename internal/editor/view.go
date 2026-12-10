@@ -131,3 +131,13 @@ func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selec
 	flush()
 	return b.String()
 }
+
+// Render returns text as live preview, one row per line, width columns
+// wide. It's used to show markdown outside the editor.
+func Render(text string, width int) string {
+	e := New()
+	e.SetText(text)
+	e.SetSize(width, len(e.lines))
+	content, _, _, _ := e.View()
+	return content
+}

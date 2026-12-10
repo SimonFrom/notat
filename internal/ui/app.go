@@ -61,6 +61,7 @@ type Model struct {
 	prompt   *prompt
 	switcher *switcher // folder switcher, nil when closed
 	help     *help     // keybind help, nil when closed
+	cheat    *help     // markdown cheatsheet, nil when closed
 	finder   *finder   // Find note / Search in notes, nil when closed
 	recent   []string  // notes opened this session, newest first
 	message  string    // one-line feedback, cleared on the next key
@@ -153,11 +154,18 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.help != nil {
 			return m.updateHelp(msg)
 		}
+		if m.cheat != nil {
+			return m.updateCheatsheet(msg)
+		}
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
 		}
-		if m.keys.Match(keymap.General, msg.String()) == keymap.Help {
+		switch m.keys.Match(keymap.General, msg.String()) {
+		case keymap.Help:
 			m.help = &help{}
+			return nil
+		case keymap.Cheatsheet:
+			m.cheat = &help{}
 			return nil
 		}
 		if m.finder != nil {
@@ -176,7 +184,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.setupInput, cmd = m.setupInput.Update(msg)
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
-	case m.prompt != nil, m.help != nil:
+	case m.prompt != nil, m.help != nil, m.cheat != nil:
 	case m.finder != nil:
 		cmd = m.updateFinderInput(msg)
 	case m.switcher != nil:
@@ -566,7 +574,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	} else {
 		text, x, y, show := m.editor.View()
 		editor = padLeft(text)
-		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.finder == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(m.editorLeft()+x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -597,6 +605,9 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	}
 	if m.finder != nil {
 		screen = overlay(screen, m.finderView(), m.width, m.height)
+	}
+	if m.cheat != nil {
+		screen = overlay(screen, m.cheatsheetView(), m.width, m.height)
 	}
 	if m.help != nil {
 		screen = overlay(screen, m.helpView(), m.width, m.height)
