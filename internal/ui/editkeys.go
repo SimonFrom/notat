@@ -14,6 +14,15 @@ import (
 // updateEditor handles a key press while the editor has focus. action is
 // the keybind the key matched, if any.
 func (m *Model) updateEditor(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
+	if m.complete != nil && m.updateComplete(msg) {
+		return nil
+	}
+	cmd := m.editKey(msg, action)
+	m.updateCompletion()
+	return cmd
+}
+
+func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 	e := m.editor
 
 	// Shift plus a movement keybind selects, e.g. Ctrl+Shift+Left.
@@ -56,6 +65,8 @@ func (m *Model) updateEditor(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd 
 	case keymap.DeleteWord:
 		e.DeleteWord()
 		return nil
+	case keymap.FollowLink:
+		return m.followLink()
 	}
 
 	switch msg.String() {
@@ -95,6 +106,7 @@ func (m *Model) updateEditor(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd 
 func (m *Model) updateEditorMsg(msg tea.Msg) tea.Cmd {
 	if paste, ok := msg.(tea.PasteMsg); ok {
 		m.editor.Insert(paste.Content)
+		m.updateCompletion()
 	}
 	return nil
 }

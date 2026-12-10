@@ -40,26 +40,10 @@ func Notes(ctx context.Context, root, query string, limit int) (Result, error) {
 	if len(words) == 0 {
 		return res, nil
 	}
-	var paths []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // skip what can't be read
-		}
-		if path != root && strings.HasPrefix(d.Name(), ".") {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.IsDir() && strings.EqualFold(filepath.Ext(path), ".md") {
-			paths = append(paths, path)
-		}
-		return nil
-	})
+	paths, err := NotePaths(root)
 	if err != nil {
 		return res, err
 	}
-	sort.Slice(paths, func(i, j int) bool { return strings.ToLower(paths[i]) < strings.ToLower(paths[j]) })
 
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
@@ -87,6 +71,29 @@ func Notes(ctx context.Context, root, query string, limit int) (Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// NotePaths returns every markdown note under root, sorted. Hidden folders
+// and files are skipped.
+func NotePaths(root string) ([]string, error) {
+	var paths []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // skip what can't be read
+		}
+		if path != root && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.IsDir() && strings.EqualFold(filepath.Ext(path), ".md") {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	sort.Slice(paths, func(i, j int) bool { return strings.ToLower(paths[i]) < strings.ToLower(paths[j]) })
+	return paths, err
 }
 
 // MatchLine reports whether line contains every word, and returns the rune

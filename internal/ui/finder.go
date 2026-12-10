@@ -28,6 +28,7 @@ type finderMode int
 const (
 	findNote    finderMode = iota // fuzzy search on note and folder names
 	searchNotes                   // word search in the text of all notes
+	backlinksOf                   // links to the open note from other notes
 )
 
 // finder is the modal for Find note and Search in notes.
@@ -76,6 +77,10 @@ func (m *Model) openFinder(mode finderMode) tea.Cmd {
 		in.Placeholder = "words to find"
 	}
 	cmd := in.Focus()
+	if mode == backlinksOf {
+		in.Blur()
+		cmd = nil
+	}
 	f := &finder{mode: mode, input: in}
 	if mode == findNote && m.tree.root != nil {
 		m.collectCandidates(f, m.tree.root)
@@ -150,6 +155,16 @@ func (m *Model) refreshFinder() tea.Cmd {
 		f.cancel = nil
 	}
 	f.searchID++
+	if f.mode == backlinksOf {
+		f.status = "Finding backlinks…"
+		ctx, cancel := context.WithCancel(context.Background())
+		f.cancel = cancel
+		id, root, path := f.searchID, m.root, m.openPath
+		return func() tea.Msg {
+			res, err := search.Backlinks(ctx, root, path, maxSearchResults)
+			return searchDone{id: id, res: res, err: err}
+		}
+	}
 	if query == "" {
 		f.status = "Type to search all notes"
 		return nil
@@ -167,7 +182,7 @@ func (m *Model) refreshFinder() tea.Cmd {
 // searched shows the results of a background search, if still wanted.
 func (m *Model) searched(msg searchDone) {
 	f := m.finder
-	if f == nil || f.mode != searchNotes || msg.id != f.searchID {
+	if f == nil || f.mode == findNote || msg.id != f.searchID {
 		return
 	}
 	f.cancel = nil
@@ -190,9 +205,15 @@ func (m *Model) searched(msg searchDone) {
 	f.cursor = f.next(0, 1)
 	f.status = fmt.Sprintf("%d %s in %d %s", msg.res.Matches, plural(msg.res.Matches, "match", "matches"),
 		msg.res.Notes, plural(msg.res.Notes, "note", "notes"))
-	if msg.res.Matches == 0 {
+	if f.mode == backlinksOf {
+		f.status = fmt.Sprintf("Linked from %d %s", msg.res.Notes, plural(msg.res.Notes, "note", "notes"))
+	}
+	switch {
+	case msg.res.Matches == 0 && f.mode == backlinksOf:
+		f.status = "No other notes link here"
+	case msg.res.Matches == 0:
 		f.status = "No matches"
-	} else if msg.res.Matches > len(msg.res.Hits) {
+	case msg.res.Matches > len(msg.res.Hits):
 		f.status += fmt.Sprintf(", showing the first %d", len(msg.res.Hits))
 	}
 }
@@ -233,6 +254,9 @@ func (m *Model) updateFinder(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		f.cursor = f.next(min(len(f.items)-1, f.cursor+page), 1)
 	default:
+		if f.mode == backlinksOf {
+			return nil
+		}
 		return m.updateFinderInput(msg)
 	}
 	return nil
@@ -264,6 +288,14 @@ func (m *Model) pickFinder() tea.Cmd {
 		m.tree.expanded[item.path] = true
 		m.tree.selectPath(item.path)
 		return m.setFocus(focusTree)
+	case f.mode == backlinksOf && len(item.ranges) > 0:
+		// Back goes to the note the backlinks were listed for.
+		from, _ := m.here()
+		at := editor.Pos{Line: item.line, Col: item.ranges[0][0]}
+		return m.guardUnsaved(func(m *Model) tea.Cmd {
+			m.history.visit(from)
+			return m.loadNote(item.path, func(m *Model) { m.editor.Select(at, at) })
+		})
 	case f.mode == searchNotes && len(item.ranges) > 0:
 		return m.openNoteAt(item.path, &editor.Pos{Line: item.line, Col: item.ranges[0][0]})
 	default:
@@ -296,13 +328,21 @@ func (m Model) finderView() string {
 	listHeight := m.finderListHeight()
 
 	title := "Find note"
-	if f.mode == searchNotes {
+	input := ""
+	switch f.mode {
+	case searchNotes:
 		title = "Search in notes"
+	case backlinksOf:
+		title = "Backlinks"
+		input = truncate("Notes that link to "+strings.TrimSuffix(m.relName(m.openPath), filepath.Ext(m.openPath)), w)
 	}
-	f.input.SetWidth(w - 4)
+	if f.mode != backlinksOf {
+		f.input.SetWidth(w - 4)
+		input = f.input.View()
+	}
 	lines := []string{
 		styles.title.Render(title),
-		f.input.View(),
+		input,
 		styles.faint.Render(truncate(f.status, w)),
 		"",
 	}
@@ -323,7 +363,11 @@ func (m Model) finderView() string {
 	for len(lines) < listHeight+4 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, "", styles.faint.Render(truncate("Type to search · ↑↓ PgUp PgDn pick · Enter open · Esc close", w)))
+	hint := "Type to search · ↑↓ PgUp PgDn pick · Enter open · Esc close"
+	if f.mode == backlinksOf {
+		hint = "↑↓ PgUp PgDn pick · Enter open · Esc close"
+	}
+	lines = append(lines, "", styles.faint.Render(truncate(hint, w)))
 
 	for i := range lines {
 		lines[i] = pad(lines[i], w)

@@ -38,7 +38,11 @@ var mdItems = []mdItem{
 	{"Quote", "> quote", "blockquote citation >"},
 	{"Horizontal rule", "---", "line divider separator --- *** ___"},
 	{"Link", "[text](https://url)", "url web [] ()"},
-	{"Wikilink", "[[Note name]]", "internal link note [[ ]]"},
+	{"Wikilink", "[[Note name]]", "internal link note [[ ]] ctrl+g follow"},
+	{"Link by path", "[[Folder/Note]]", "wikilink internal link folder same name"},
+	{"Link, own text", "[[Note|shown text]]", "wikilink internal link alias label |"},
+	{"Link to heading", "[[Note#Heading]]", "wikilink internal link section anchor #"},
+	{"Link to note", "[text](Note.md)", "markdown link internal note .md"},
 }
 
 // cheatRow is one drawn line of the cheatsheet.

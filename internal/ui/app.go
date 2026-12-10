@@ -2,6 +2,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/SimonFrom/notat/internal/config"
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/keymap"
+	"github.com/SimonFrom/notat/internal/links"
 	"github.com/SimonFrom/notat/internal/vault"
 )
 
@@ -58,6 +60,14 @@ type Model struct {
 	openPath string // note in the editor, "" if none
 	saved    string // editor content as last saved
 
+	index          *links.Index  // every note, for resolving links
+	history        linkHistory   // notes to go back and forward to
+	complete       *linkComplete // notes suggested after [[, nil when hidden
+	completeOff    *editor.Pos   // [[ where the suggestions were closed with Esc
+	backlinks      int           // notes linking to the open note, -1 while counting
+	backlinkID     int           // the newest backlink count
+	backlinkCancel context.CancelFunc
+
 	prompt   *prompt
 	switcher *switcher // folder switcher, nil when closed
 	help     *help     // keybind help, nil when closed
@@ -71,7 +81,8 @@ type Model struct {
 // New returns the root model. It opens the notes folder from the config at
 // configPath, or asks for one if there is none yet.
 func New(configPath string) Model {
-	m := Model{configPath: configPath, tree: newFileTree(), editor: newEditor()}
+	m := Model{configPath: configPath, tree: newFileTree(), editor: newEditor(),
+		index: links.NewIndex(nil), backlinks: -1}
 
 	m.setupInput = textinput.New()
 	m.setupInput.Prompt = "> "
@@ -145,6 +156,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.copied(msg)
 	case searchDone:
 		m.searched(msg)
+		return nil
+	case backlinksCounted:
+		m.backlinksCounted(msg)
 		return nil
 	case tea.KeyPressMsg:
 		m.message = ""
@@ -243,7 +257,9 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 		if m.openPath != "" {
 			if err := m.save(); err != nil {
 				m.fail(err)
+				return nil
 			}
+			return m.countBacklinks()
 		}
 		return nil
 	case keymap.ToggleFiletree:
@@ -259,6 +275,16 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 		return m.openFinder(findNote)
 	case keymap.SearchNotes:
 		return m.openFinder(searchNotes)
+	case keymap.Backlinks:
+		if m.openPath == "" {
+			m.info("Open a note first")
+			return nil
+		}
+		return m.openFinder(backlinksOf)
+	case keymap.GoBack:
+		return m.goBack(false)
+	case keymap.GoForward:
+		return m.goBack(true)
 	case keymap.SwitchFocus:
 		if m.focus == focusTree {
 			return m.setFocus(focusEditor)
@@ -339,6 +365,7 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 				}
 			}
 			m.tree.renamed(old, path)
+			m.history.renamed(old, path)
 			m.reloadTree(path)
 			return nil
 		})
@@ -376,17 +403,22 @@ func (m *Model) openNote(path string) tea.Cmd {
 // openNoteAt opens a note like openNote and, if at is given, puts the
 // cursor there, for example at the start of a search match.
 func (m *Model) openNoteAt(path string, at *editor.Pos) tea.Cmd {
-	show := func(m *Model) tea.Cmd {
-		m.addRecent(path)
+	place := func(m *Model) {
 		if at != nil {
 			m.editor.Select(*at, *at)
 		}
-		return m.setFocus(focusEditor)
 	}
 	if path == m.openPath {
-		return show(m)
+		return m.loadNote(path, place)
 	}
-	return m.guardUnsaved(func(m *Model) tea.Cmd {
+	return m.guardUnsaved(func(m *Model) tea.Cmd { return m.loadNote(path, place) })
+}
+
+// loadNote shows the note at path in the editor without asking about
+// unsaved changes; callers do that first. place, if given, then moves the
+// cursor. The file tree unfolds to the note.
+func (m *Model) loadNote(path string, place func(*Model)) tea.Cmd {
+	if path != m.openPath {
 		content, err := vault.ReadNote(path)
 		if err != nil {
 			m.fail(err)
@@ -395,13 +427,23 @@ func (m *Model) openNoteAt(path string, at *editor.Pos) tea.Cmd {
 		m.editor.SetText(content)
 		m.openPath = path
 		m.saved = content
-		return show(m)
-	})
+		m.complete, m.completeOff = nil, nil
+		m.updateLinkCheck()
+	}
+	m.addRecent(path)
+	m.tree.selectPath(path)
+	if place != nil {
+		place(m)
+	}
+	return tea.Batch(m.setFocus(focusEditor), m.countBacklinks())
 }
 
 func (m *Model) closeNote() {
 	m.openPath = ""
 	m.saved = ""
+	m.complete, m.completeOff = nil, nil
+	m.countBacklinks()
+	m.updateLinkCheck()
 	m.editor.SetText("")
 	m.setFocus(focusTree)
 }
@@ -463,6 +505,7 @@ func (m *Model) reloadTree(path string) {
 		return
 	}
 	m.tree.setRoot(root)
+	m.rebuildIndex()
 	if path != "" {
 		m.tree.selectPath(path)
 	}
@@ -568,6 +611,8 @@ func (m Model) mainView() (string, *tea.Cursor) {
 
 	var editor string
 	var cursor *tea.Cursor
+	var popup string // suggested notes while a [[link is typed
+	var popX, popY int
 	if m.openPath == "" {
 		editor = lipgloss.Place(ew, h, lipgloss.Center, lipgloss.Center,
 			styles.faint.Render("No note open. Pick one in the file tree, or press f to create one."))
@@ -577,6 +622,16 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(m.editorLeft()+x, y)
 			cursor.Shape = tea.CursorBar
+		}
+		if cursor != nil && m.complete != nil {
+			popup = m.completeView()
+			popX, popY = cursor.X, y+1
+			if pw := lipgloss.Width(popup); popX+pw > m.width {
+				popX = max(0, m.width-pw)
+			}
+			if ph := lipgloss.Height(popup); popY+ph > h && y-ph >= 0 {
+				popY = y - ph // no room below the cursor
+			}
 		}
 	}
 
@@ -600,6 +655,12 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	}
 	lines = append(lines, m.statusBar())
 	screen := strings.Join(lines, "\n")
+	if popup != "" {
+		screen = lipgloss.NewCompositor(
+			lipgloss.NewLayer(screen),
+			lipgloss.NewLayer(popup).X(popX).Y(popY).Z(1),
+		).Render()
+	}
 	if m.switcher != nil {
 		screen = overlay(screen, m.switcher.view(m.width, m.height, m.root), m.width, m.height)
 	}
@@ -644,7 +705,7 @@ func (m Model) statusBar() string {
 	right := ""
 	if m.openPath != "" {
 		text := m.editor.Text()
-		right = fmt.Sprintf("%d words · %d characters   ", vault.WordCount(text), vault.CharCount(text))
+		right = m.backlinkStatus() + fmt.Sprintf("%d words · %d characters   ", vault.WordCount(text), vault.CharCount(text))
 	}
 	if keys := m.keys.Keys(keymap.Help); len(keys) > 0 {
 		right += keymap.Display(keys[:1]) + " Keybinds "

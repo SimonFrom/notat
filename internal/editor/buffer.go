@@ -3,7 +3,11 @@
 // It knows nothing about keys; the ui package maps keys to its methods.
 package editor
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/SimonFrom/notat/internal/links"
+)
 
 // Pos is a position in the text: a line and a rune index in that line.
 type Pos struct {
@@ -31,6 +35,9 @@ type Editor struct {
 	Placeholder string
 	// LineNumbers shows a line number in front of every line.
 	LineNumbers bool
+	// LinkExists reports whether a link points to a note. Links for which
+	// it returns false are greyed out. Nil means every link is fine.
+	LinkExists func(links.Link) bool
 	// ScrollPastEnd is how many empty rows Page Down and Ctrl+Down can
 	// scroll past the last line.
 	ScrollPastEnd int

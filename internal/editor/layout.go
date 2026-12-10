@@ -48,7 +48,11 @@ func (e *Editor) cells(i int) []cell {
 	if e.rawLine(i) {
 		return rawCells(e.lines[i], kind)
 	}
-	return previewLine(e.lines[i], kind, e.textWidth())
+	cells := previewLine(e.lines[i], kind, e.textWidth())
+	if kind == kindText {
+		cells = e.markMissing(i, cells)
+	}
+	return cells
 }
 
 // rows returns line i wrapped to the editor width.

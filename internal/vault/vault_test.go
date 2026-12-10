@@ -234,3 +234,19 @@ func TestCounts(t *testing.T) {
 		t.Error("empty text should count 0")
 	}
 }
+
+func TestCreateNoteAt(t *testing.T) {
+	root := t.TempDir()
+	path, err := CreateNoteAt(root, "Projects/New idea")
+	if err != nil || path != filepath.Join(root, "Projects", "New idea.md") {
+		t.Fatalf("CreateNoteAt = %q, %v", path, err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"../outside", "a/../../b", ".hidden/x", ""} {
+		if _, err := CreateNoteAt(root, bad); err == nil {
+			t.Errorf("CreateNoteAt(%q) should fail", bad)
+		}
+	}
+}

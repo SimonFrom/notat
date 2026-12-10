@@ -119,3 +119,20 @@ func IsInside(path, base string) bool {
 	rel, err := filepath.Rel(base, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
 }
+
+// CreateNoteAt creates an empty note at rel, a path inside root with /
+// between folders, making any folders it needs. Used for links to notes
+// that don't exist yet. It returns the note's path.
+func CreateNoteAt(root, rel string) (string, error) {
+	parts := strings.Split(strings.Trim(filepath.ToSlash(rel), "/"), "/")
+	for _, p := range parts {
+		if err := ValidateName(p); err != nil {
+			return "", fmt.Errorf("can't create %q: %w", rel, err)
+		}
+	}
+	dir := filepath.Join(append([]string{root}, parts[:len(parts)-1]...)...)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return CreateNote(dir, parts[len(parts)-1])
+}

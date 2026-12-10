@@ -128,3 +128,33 @@ func TestMatchLineUnicode(t *testing.T) {
 		t.Errorf("ranges = %v, ok = %v", ranges, ok)
 	}
 }
+
+func TestBacklinks(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"Target.md":     "[[Target]] links to itself",
+		"a.md":          "see [[target]] and [[Other]]\nnothing\n[[Target#Plan|plan]] [[Target]]",
+		"sub/b.md":      "[md link](../Target.md)",
+		"c.md":          "```\n[[Target]]\n```\n`[[Target]]`",
+		".hidden/d.md":  "[[Target]]",
+		"sub/Target.md": "",
+		"e.md":          "[[sub/Target]]",
+	}
+	for name, text := range files {
+		p := filepath.Join(root, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Backlinks(context.Background(), root, filepath.Join(root, "Target.md"), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Notes != 2 || res.Matches != 3 || len(res.Hits) != 3 {
+		t.Fatalf("got %d notes, %d matches: %+v", res.Notes, res.Matches, res.Hits)
+	}
+	if h := res.Hits[1]; h.Line != 2 || len(h.Ranges) != 2 || h.Ranges[0] != [2]int{0, 20} {
+		t.Errorf("hit = %+v", h)
+	}
+}

@@ -23,6 +23,9 @@ const (
 	Cheatsheet     Action = "cheatsheet"
 	FindNote       Action = "find_note"
 	SearchNotes    Action = "search_notes"
+	Backlinks      Action = "backlinks"
+	GoBack         Action = "go_back"
+	GoForward      Action = "go_forward"
 
 	TreeUp     Action = "tree_up"
 	TreeDown   Action = "tree_down"
@@ -41,6 +44,7 @@ const (
 	JumpUp     Action = "jump_up"
 	JumpDown   Action = "jump_down"
 	DeleteWord Action = "delete_word"
+	FollowLink Action = "follow_link"
 )
 
 // Context is where a keybind works.
@@ -85,6 +89,9 @@ var Defaults = []Binding{
 	// Not Ctrl+Shift+F: many terminals (Alacritty, GNOME Terminal, Konsole)
 	// use it for their own search, so it never reaches notat.
 	{SearchNotes, General, "Search words in all notes", []string{"ctrl+f"}},
+	{Backlinks, General, "Show notes that link to this note", []string{"ctrl+l"}},
+	{GoBack, General, "Go back to the note before a link", []string{"alt+left"}},
+	{GoForward, General, "Go forward again", []string{"alt+right"}},
 
 	{TreeUp, Tree, "Move up", []string{"up"}},
 	{TreeDown, Tree, "Move down", []string{"down"}},
@@ -104,12 +111,15 @@ var Defaults = []Binding{
 	{JumpUp, Editor, "Jump 10 lines up", []string{"ctrl+up"}},
 	{JumpDown, Editor, "Jump 10 lines down", []string{"ctrl+down"}},
 	{DeleteWord, Editor, "Delete word before the cursor", []string{"ctrl+backspace", "ctrl+h"}},
+	// Not Ctrl+Enter: many terminals send it as a plain Enter.
+	{FollowLink, Editor, "Follow the link under the cursor", []string{"ctrl+g"}},
 	{"", Editor, "Move cursor", []string{"up", "down", "left", "right"}},
 	{"", Editor, "Start / end of line", []string{"home", "end"}},
 	{"", Editor, "Page up / down", []string{"pgup", "pgdown"}},
 	{"", Editor, "Select text (Shift works with every move key)", []string{"shift+arrows"}},
 	{"", Editor, "New line", []string{"enter"}},
 	{"", Editor, "Indent", []string{"tab"}},
+	{"", Editor, "Pick a suggested note after [[", []string{"up", "down", "enter", "tab"}},
 	{"", Editor, "Delete character", []string{"backspace", "delete"}},
 
 	{"", Switcher, "Pick a folder", []string{"up", "down"}},

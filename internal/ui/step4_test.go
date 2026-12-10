@@ -34,7 +34,7 @@ func settle(t *testing.T, m Model, cmd tea.Cmd) Model {
 		for _, c := range msg {
 			m = settle(t, m, c)
 		}
-	case searchDone:
+	case searchDone, backlinksCounted:
 		next, cmd := m.Update(msg)
 		m = settle(t, next.(Model), cmd)
 	}
