@@ -28,6 +28,20 @@ type Config struct {
 	// ScrollPastEnd is how many empty rows the editor can scroll past the
 	// last line. Unset means DefaultScrollPastEnd.
 	ScrollPastEnd *int `toml:"scroll_past_end"`
+	// MinPaneWidth is the fewest columns each note needs side by side.
+	// Unset means DefaultMinPaneWidth.
+	MinPaneWidth *int `toml:"min_pane_width"`
+}
+
+// DefaultMinPaneWidth is used when min_pane_width isn't set.
+const DefaultMinPaneWidth = 40
+
+// PaneWidth returns the fewest columns each note needs side by side.
+func (c Config) PaneWidth() int {
+	if c.MinPaneWidth == nil {
+		return DefaultMinPaneWidth
+	}
+	return max(20, *c.MinPaneWidth)
 }
 
 // DefaultScrollPastEnd is used when scroll_past_end isn't set.

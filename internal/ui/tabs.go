@@ -46,9 +46,22 @@ func (m *Model) showTab(i int) {
 }
 
 // useTab loads tab i into the active fields without storing the old one.
+// Going to the note shown side by side swaps the two.
 func (m *Model) useTab(i int) {
-	m.active = i
 	t := m.tabs[i]
+	if old := m.editor; old != t.editor {
+		if m.splitWith == t.editor {
+			m.splitWith = old
+		}
+		if m.tabWith(old) >= 0 {
+			m.lastEditor = old
+		}
+		old.Blur()
+		if m.focus == focusEditor {
+			t.editor.Focus()
+		}
+	}
+	m.active = i
 	m.editor, m.openPath, m.saved = t.editor, t.path, t.saved
 	m.complete, m.completeOff = nil, nil
 	m.updateLinkCheck()
@@ -120,7 +133,19 @@ func (m *Model) closeTab() tea.Cmd {
 // right, becomes active.
 func (m *Model) removeTab(i int) {
 	m.storeTab()
+	gone := m.tabs[i].editor
 	m.tabs = append(m.tabs[:i], m.tabs[i+1:]...)
+	if gone == m.splitWith {
+		m.splitWith = nil
+	}
+	if i == m.active && m.splitWith != nil {
+		// The note next to it takes its place.
+		next := m.tabWith(m.splitWith)
+		m.splitWith = nil
+		m.active = next
+		m.useTab(next)
+		return
+	}
 	if len(m.tabs) == 0 {
 		m.active = 0
 		m.editor, m.openPath, m.saved = m.makeEditor(), "", ""
@@ -224,6 +249,7 @@ func (m *Model) guardTabs(skip map[string]bool, then func(*Model) tea.Cmd) tea.C
 // closeAllTabs closes every tab without asking.
 func (m *Model) closeAllTabs() {
 	m.tabs, m.active = nil, 0
+	m.splitWith, m.lastEditor = nil, nil
 	m.editor, m.openPath, m.saved = m.makeEditor(), "", ""
 	m.complete, m.completeOff = nil, nil
 	m.countBacklinks()
@@ -240,9 +266,16 @@ func (m Model) tabBarHeight() int {
 
 const maxTabWidth = 24
 
-// tabBar draws the tabs: number, name and ● when unsaved. If they don't
-// fit, tabs far from the active one are left out.
-func (m Model) tabBar(width int) string {
+// tabSpan is where a tab is drawn in the tab bar.
+type tabSpan struct {
+	x, width, tab int
+	label         string
+}
+
+// tabSpans lays out tabs from up to to: number, name and ● when unsaved.
+// If they don't fit, tabs far from center are left out; more reports
+// whether tabs are hidden on the left and right.
+func (m Model) tabSpans(width, from, to, center int) (spans []tabSpan, moreLeft, moreRight bool) {
 	m.storeTab()
 	labels := make([]string, len(m.tabs))
 	for i, t := range m.tabs {
@@ -257,17 +290,17 @@ func (m Model) tabBar(width int) string {
 		}
 		labels[i] = " " + num + truncate(name, maxTabWidth-len(num)-len(mark)-2) + mark + " "
 	}
-	// Widen the window around the active tab while it fits.
-	first, last := m.active, m.active
-	used := lipgloss.Width(labels[m.active])
+	// Widen the window around the center tab while it fits.
+	first, last := center, center
+	used := lipgloss.Width(labels[center])
 	for {
 		grew := false
-		if last+1 < len(labels) && used+lipgloss.Width(labels[last+1])+1 <= width-2 {
+		if last+1 < to && used+lipgloss.Width(labels[last+1])+1 <= width-2 {
 			last++
 			used += lipgloss.Width(labels[last]) + 1
 			grew = true
 		}
-		if first > 0 && used+lipgloss.Width(labels[first-1])+1 <= width-2 {
+		if first > from && used+lipgloss.Width(labels[first-1])+1 <= width-2 {
 			first--
 			used += lipgloss.Width(labels[first]) + 1
 			grew = true
@@ -276,27 +309,80 @@ func (m Model) tabBar(width int) string {
 			break
 		}
 	}
-	var b strings.Builder
-	if first > 0 {
-		b.WriteString(styles.faint.Render("‹"))
+	x := 0
+	if first > from {
+		x = 1 // ‹
 	}
 	for i := first; i <= last; i++ {
 		if i > first {
+			x++ // │
+		}
+		w := lipgloss.Width(labels[i])
+		spans = append(spans, tabSpan{x: x, width: w, tab: i, label: labels[i]})
+		x += w
+	}
+	return spans, first > from, last < to-1
+}
+
+// tabGroup is the tabs shown over a pane.
+type tabGroup struct {
+	pane
+	from, to int // tabs from up to to
+}
+
+// tabGroups splits the tabs between the panes: with two notes side by
+// side, the right one gets its own tab and the tabs after it.
+func (m *Model) tabGroups() []tabGroup {
+	ps := m.panes()
+	if len(ps) == 1 {
+		return []tabGroup{{ps[0], 0, len(m.tabs)}}
+	}
+	return []tabGroup{{ps[0], 0, ps[1].tab}, {ps[1], ps[1].tab, len(m.tabs)}}
+}
+
+// tabBar draws the tabs over each pane. The active tab is highlighted,
+// and the note shown next to it is marked too.
+func (m Model) tabBar() string {
+	groups := m.tabGroups()
+	var bars []string
+	for i, g := range groups {
+		if i > 0 {
+			bars = append(bars, styles.separator.Render("│"))
+		}
+		bars = append(bars, pad(m.drawTabs(g), g.width))
+	}
+	return strings.Join(bars, "")
+}
+
+func (m Model) drawTabs(g tabGroup) string {
+	spans, moreLeft, moreRight := m.tabSpans(g.width, g.from, g.to, g.tab)
+	beside := -1
+	if len(m.panes()) > 1 {
+		beside = m.tabWith(m.splitWith)
+	}
+	var b strings.Builder
+	if moreLeft {
+		b.WriteString(styles.faint.Render("‹"))
+	}
+	for k, sp := range spans {
+		if k > 0 {
 			b.WriteString(styles.separator.Render("│"))
 		}
 		switch {
-		case i == m.active && m.focus == focusEditor:
-			b.WriteString(styles.treeCursor.Render(labels[i]))
-		case i == m.active:
-			b.WriteString(styles.treeCursorBlurred.Render(labels[i]))
+		case sp.tab == m.active && m.focus == focusEditor:
+			b.WriteString(styles.treeCursor.Render(sp.label))
+		case sp.tab == m.active:
+			b.WriteString(styles.treeCursorBlurred.Render(sp.label))
+		case sp.tab == beside:
+			b.WriteString(styles.treeOpen.Render(sp.label))
 		default:
-			b.WriteString(styles.faint.Render(labels[i]))
+			b.WriteString(styles.faint.Render(sp.label))
 		}
 	}
-	if last < len(labels)-1 {
+	if moreRight {
 		b.WriteString(styles.faint.Render("›"))
 	}
-	return truncateStyled(b.String(), width)
+	return truncateStyled(b.String(), g.width)
 }
 
 func truncateStyled(s string, width int) string {

@@ -66,11 +66,11 @@ func TestSwitchMoveAndCloseTabs(t *testing.T) {
 	}
 
 	// Move tab 2 (b) right and back.
-	m = typeIn(t, m, "alt+right")
+	m = typeIn(t, m, "alt+shift+right")
 	if got := strings.Join(tabPaths(m), " "); got != "a.md c.md b.md" || m.active != 2 {
 		t.Errorf("move right: %q, active %d", got, m.active)
 	}
-	m = typeIn(t, m, "alt+right", "alt+left", "alt+left", "alt+left")
+	m = typeIn(t, m, "alt+shift+right", "alt+shift+left", "alt+shift+left", "alt+shift+left")
 	if got := strings.Join(tabPaths(m), " "); got != "b.md a.md c.md" || m.active != 0 {
 		t.Errorf("move left: %q, active %d", got, m.active)
 	}
@@ -162,5 +162,24 @@ func TestSwitchFolderClosesTabs(t *testing.T) {
 	m.switchFolder(other)
 	if len(m.tabs) != 0 || m.openPath != "" || m.root != other {
 		t.Errorf("tabs %d, open %q, root %q", len(m.tabs), m.openPath, m.root)
+	}
+}
+
+func TestFocusNeighbourTab(t *testing.T) {
+	m, root := notesFolder(t, map[string]string{"a.md": "A", "b.md": "B", "c.md": "C"})
+	for _, n := range []string{"a.md", "b.md", "c.md"} {
+		m = settle(t, m, m.openNoteIn(filepath.Join(root, n), nil, true))
+	}
+	m = typeIn(t, m, "alt+left")
+	if m.active != 1 || m.openPath != filepath.Join(root, "b.md") {
+		t.Fatalf("alt+left: active %d", m.active)
+	}
+	m = typeIn(t, m, "alt+left", "alt+left")
+	if m.active != 0 {
+		t.Errorf("stops at the first tab: active %d", m.active)
+	}
+	m = typeIn(t, m, "alt+right")
+	if m.active != 1 || strings.Join(tabPaths(m), " ") != "a.md b.md c.md" {
+		t.Errorf("alt+right: active %d, tabs %v", m.active, tabPaths(m))
 	}
 }

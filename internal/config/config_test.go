@@ -250,3 +250,15 @@ func TestEditorSettings(t *testing.T) {
 		t.Error("negative scroll_past_end should count as 0")
 	}
 }
+
+func TestPaneWidth(t *testing.T) {
+	if (Config{}).PaneWidth() != DefaultMinPaneWidth {
+		t.Error("default")
+	}
+	for in, want := range map[int]int{60: 60, 5: 20} {
+		v := in
+		if got := (Config{MinPaneWidth: &v}).PaneWidth(); got != want {
+			t.Errorf("PaneWidth(%d) = %d, want %d", in, got, want)
+		}
+	}
+}

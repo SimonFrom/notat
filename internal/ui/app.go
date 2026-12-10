@@ -60,15 +60,18 @@ type Model struct {
 	openPath string // note in the editor, "" if none
 	saved    string // editor content as last saved
 
-	index          *links.Index  // every note, for resolving links
-	tabs           []tab         // open notes; the active one is in the fields above
-	active         int           // index of the active tab
-	gitBusy        bool          // a git pull or push is running
-	initCmd        tea.Cmd       // run at startup: the first git pull
-	complete       *linkComplete // notes suggested after [[, nil when hidden
-	completeOff    *editor.Pos   // [[ where the suggestions were closed with Esc
-	backlinks      int           // notes linking to the open note, -1 while counting
-	backlinkID     int           // the newest backlink count
+	index          *links.Index   // every note, for resolving links
+	tabs           []tab          // open notes; the active one is in the fields above
+	active         int            // index of the active tab
+	splitWith      *editor.Editor // the note shown next to the active one, nil if none
+	lastEditor     *editor.Editor // the note active before the current one
+	dragging       bool           // the mouse is selecting text
+	gitBusy        bool           // a git pull or push is running
+	initCmd        tea.Cmd        // run at startup: the first git pull
+	complete       *linkComplete  // notes suggested after [[, nil when hidden
+	completeOff    *editor.Pos    // [[ where the suggestions were closed with Esc
+	backlinks      int            // notes linking to the open note, -1 while counting
+	backlinkID     int            // the newest backlink count
 	backlinkCancel context.CancelFunc
 
 	prompt   *prompt
@@ -157,6 +160,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case copyResult:
 		return m.copied(msg)
+	case tea.MouseMsg:
+		return m.updateMouse(msg)
 	case searchDone:
 		m.searched(msg)
 		return nil
@@ -289,10 +294,25 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 		return m.openFinder(backlinksOf)
 	case keymap.CloseTab:
 		return m.closeTab()
+	case keymap.ToggleSplit:
+		m.toggleSplit()
+		return nil
 	case keymap.GitPull:
 		return m.gitPull(false)
 	case keymap.GitPush:
 		return m.gitPush()
+	case keymap.PrevTab, keymap.NextTab:
+		if len(m.tabs) == 0 {
+			return nil
+		}
+		dir := 1
+		if action == keymap.PrevTab {
+			dir = -1
+		}
+		if i := m.active + dir; i >= 0 && i < len(m.tabs) {
+			return m.switchTab(i)
+		}
+		return nil
 	case keymap.MoveTabLeft:
 		m.moveTab(-1)
 		return nil
@@ -345,6 +365,10 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 	case keymap.OpenInNewTab:
 		if n := t.selected(); n != nil && !n.IsDir {
 			return m.openNoteIn(n.Path, nil, true)
+		}
+	case keymap.OpenBeside:
+		if n := t.selected(); n != nil && !n.IsDir {
+			return m.openBeside(n.Path)
 		}
 	case keymap.NewNote:
 		dir := t.targetDir()
@@ -540,8 +564,10 @@ func (m *Model) info(text string) {
 // layout sizes the editor to the space it has. The editor has one column
 // of padding on the left.
 func (m *Model) layout() {
-	w, h := m.editorSize()
-	m.editor.SetSize(max(1, w-1), max(1, h-m.tabBarHeight()))
+	_, h := m.editorSize()
+	for _, p := range m.panes() {
+		p.editor.SetSize(max(1, p.width-1), max(1, h-m.tabBarHeight()))
+	}
 }
 
 // editorLeft is the screen column where editor text starts.
@@ -589,6 +615,7 @@ func (m Model) View() tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	v.Cursor = cursor
 	return v
 }
@@ -626,14 +653,25 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		editor = lipgloss.Place(ew, h, lipgloss.Center, lipgloss.Center,
 			styles.faint.Render("No note open. Pick one in the file tree, or press f to create one."))
 	} else {
-		text, x, y, show := m.editor.View()
-		y += m.tabBarHeight()
-		editor = padLeft(text)
+		var x, y int
+		var show bool
+		var cols []string
+		for i, p := range m.panes() {
+			text, cx, cy, ok := p.editor.View()
+			if p.editor == m.editor {
+				x, y, show = p.x+1+cx, cy+m.tabBarHeight(), ok
+			}
+			if i > 0 {
+				cols = append(cols, styles.separator.Render(strings.TrimSuffix(strings.Repeat("│\n", h-m.tabBarHeight()), "\n")))
+			}
+			cols = append(cols, lipgloss.NewStyle().Width(p.width).Render(padLeft(text)))
+		}
+		editor = lipgloss.JoinHorizontal(lipgloss.Top, cols...)
 		if m.tabBarHeight() > 0 {
-			editor = m.tabBar(ew) + "\n" + editor
+			editor = m.tabBar() + "\n" + editor
 		}
 		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.focus == focusEditor {
-			cursor = tea.NewCursor(m.editorLeft()+x, y)
+			cursor = tea.NewCursor(x, y)
 			cursor.Shape = tea.CursorBar
 		}
 		if cursor != nil && m.complete != nil {

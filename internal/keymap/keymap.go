@@ -25,9 +25,13 @@ const (
 	SearchNotes    Action = "search_notes"
 	Backlinks      Action = "backlinks"
 	CloseTab       Action = "close_tab"
+	PrevTab        Action = "prev_tab"
+	NextTab        Action = "next_tab"
 	MoveTabLeft    Action = "move_tab_left"
 	MoveTabRight   Action = "move_tab_right"
 	OpenInNewTab   Action = "open_in_new_tab"
+	ToggleSplit    Action = "toggle_split"
+	OpenBeside     Action = "open_beside"
 	GitPull        Action = "git_pull"
 	GitPush        Action = "git_push"
 
@@ -111,8 +115,11 @@ var Defaults = []Binding{
 	{CloseTab, General, "Close tab", []string{"alt+q"}},
 	{GitPull, General, "Git: pull", []string{"alt+p"}},
 	{GitPush, General, "Git: stage, commit and push", []string{"alt+shift+p"}},
-	{MoveTabLeft, General, "Move tab left", []string{"alt+left"}},
-	{MoveTabRight, General, "Move tab right", []string{"alt+right"}},
+	{PrevTab, General, "Go to the tab on the left", []string{"alt+left"}},
+	{NextTab, General, "Go to the tab on the right", []string{"alt+right"}},
+	{MoveTabLeft, General, "Move tab left", []string{"alt+shift+left"}},
+	{MoveTabRight, General, "Move tab right", []string{"alt+shift+right"}},
+	{ToggleSplit, General, "Show two tabs side by side, or one", []string{"alt+shift+t"}},
 
 	{TreeUp, Tree, "Move up", []string{"up"}},
 	{TreeDown, Tree, "Move down", []string{"down"}},
@@ -123,6 +130,7 @@ var Defaults = []Binding{
 	{Rename, Tree, "Rename", []string{"r"}},
 	{DeleteItem, Tree, "Move to trash", []string{"d"}},
 	{OpenInNewTab, Tree, "Open note in a new tab (also in Find note)", []string{"alt+enter"}},
+	{OpenBeside, Tree, "Open note next to the open note (also in Find note)", []string{"alt+shift+enter"}},
 
 	{Undo, Editor, "Undo", []string{"ctrl+z"}},
 	{Redo, Editor, "Redo", []string{"ctrl+y", "ctrl+shift+z"}},

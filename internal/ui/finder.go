@@ -255,8 +255,16 @@ func (m *Model) updateFinder(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		f.cursor = f.next(min(len(f.items)-1, f.cursor+page), 1)
 	default:
-		if m.keys.Match(keymap.Tree, msg.String()) == keymap.OpenInNewTab {
+		switch m.keys.Match(keymap.Tree, msg.String()) {
+		case keymap.OpenInNewTab:
 			return m.pickFinder(true)
+		case keymap.OpenBeside:
+			if f.cursor < len(f.items) && !f.items[f.cursor].heading && !f.items[f.cursor].isDir {
+				path := f.items[f.cursor].path
+				m.closeFinder()
+				return m.openBeside(path)
+			}
+			return nil
 		}
 		if f.mode == backlinksOf {
 			return nil
