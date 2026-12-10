@@ -87,6 +87,8 @@ func New(configPath string) Model {
 		}
 	}
 	m.loadKeys()
+	m.editor.LineNumbers = m.cfg.ShowLineNumbers()
+	m.editor.ScrollPastEnd = m.cfg.PastEnd()
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		// First launch: ask for a folder.
@@ -634,7 +636,7 @@ func (m Model) statusBar() string {
 		right = fmt.Sprintf("%d words · %d characters   ", vault.WordCount(text), vault.CharCount(text))
 	}
 	if keys := m.keys.Keys(keymap.Help); len(keys) > 0 {
-		right += "? " + keymap.Display(keys[:1]) + " Keybinds "
+		right += keymap.Display(keys[:1]) + " Keybinds "
 	}
 	space := m.width - lipgloss.Width(left) - lipgloss.Width(state) - lipgloss.Width(right)
 	if space < 1 {

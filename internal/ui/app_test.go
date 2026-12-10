@@ -357,8 +357,9 @@ func TestCursorShownOnlyInEditor(t *testing.T) {
 		t.Error("no cursor while the tree has focus")
 	}
 	m, _ = press(t, m, "f", "n", "enter", "ab")
+	// Line numbers are on by default: "1 " comes before the text.
 	c := m.View().Cursor
-	if c == nil || c.X != m.editorLeft()+2 || c.Y != 0 {
-		t.Errorf("cursor = %+v, want x=%d y=0", c, m.editorLeft()+2)
+	if c == nil || c.X != m.editorLeft()+4 || c.Y != 0 {
+		t.Errorf("cursor = %+v, want x=%d y=0", c, m.editorLeft()+4)
 	}
 }

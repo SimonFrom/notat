@@ -1,12 +1,13 @@
 package editor
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 )
 
-func textWidth(s string) int {
+func strWidth(s string) int {
 	return lipgloss.Width(s)
 }
 
@@ -32,8 +33,8 @@ func (s Style) lipgloss() lipgloss.Style {
 // and, when the editor is focused, the cursor's column and row in it.
 func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) {
 	if len(e.lines) == 1 && len(e.lines[0]) == 0 && e.Placeholder != "" {
-		out := faintStyle.lipgloss().Render(e.Placeholder)
-		return out + strings.Repeat("\n", e.height-1), 0, 0, e.focused
+		out := e.gutter(0, true) + faintStyle.lipgloss().Render(e.Placeholder)
+		return out + strings.Repeat("\n", e.height-1), e.gutterWidth(), 0, e.focused
 	}
 
 	kinds := e.lineKinds()
@@ -55,9 +56,10 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 		for ; r < len(rows) && len(out) < e.height; r++ {
 			// A selected line break shows as one selected space.
 			selectedBreak := r == len(rows)-1 && inSel(l, len(e.lines[l]))
-			out = append(out, drawRow(rows[r], l, inSel, fill, selectedBreak, e.width))
+			row := drawRow(rows[r], l, inSel, fill, selectedBreak, e.textWidth())
+			out = append(out, e.gutter(l, r == 0)+row)
 			if e.focused && l == e.cur.Line && r == cr {
-				cursorX, cursorY, showCursor = cx, len(out)-1, true
+				cursorX, cursorY, showCursor = e.gutterWidth()+cx, len(out)-1, true
 			}
 		}
 	}
@@ -65,6 +67,28 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 		out = append(out, "")
 	}
 	return strings.Join(out, "\n"), cursorX, cursorY, showCursor
+}
+
+var (
+	lineNumberStyle    = Style{FG: "8"}
+	curLineNumberStyle = Style{FG: "12"}
+)
+
+// gutter returns the line number shown in front of a row of line l: the
+// number on its first row, blank on wrapped rows.
+func (e *Editor) gutter(l int, first bool) string {
+	w := e.gutterWidth()
+	if w == 0 {
+		return ""
+	}
+	if !first {
+		return strings.Repeat(" ", w)
+	}
+	st := lineNumberStyle
+	if l == e.cur.Line {
+		st = curLineNumberStyle
+	}
+	return st.lipgloss().Render(fmt.Sprintf("%*d", w-1, l+1)) + " "
 }
 
 func drawRow(row []cell, line int, inSel func(int, int) bool, fill *Style, selectedBreak bool, width int) string {

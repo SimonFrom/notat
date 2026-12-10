@@ -29,6 +29,11 @@ type Editor struct {
 
 	// Placeholder is shown, faint, when the text is empty.
 	Placeholder string
+	// LineNumbers shows a line number in front of every line.
+	LineNumbers bool
+	// ScrollPastEnd is how many empty rows Page Down and Ctrl+Down can
+	// scroll past the last line.
+	ScrollPastEnd int
 }
 
 // New returns an empty editor.

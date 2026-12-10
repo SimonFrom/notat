@@ -1,5 +1,7 @@
 package editor
 
+import "strconv"
+
 // cell is one drawn character with the raw position it stands for.
 type cell struct {
 	text  string // what is drawn; "\t" is expanded when wrapping
@@ -14,6 +16,20 @@ type rowPos struct {
 }
 
 const tabWidth = 4
+
+// gutterWidth is the width of the line numbers and the space after them,
+// or 0 when they are off.
+func (e *Editor) gutterWidth() int {
+	if !e.LineNumbers {
+		return 0
+	}
+	return len(strconv.Itoa(len(e.lines))) + 1
+}
+
+// textWidth is the width left for text after the line numbers.
+func (e *Editor) textWidth() int {
+	return max(2, e.width-e.gutterWidth())
+}
 
 // Focus shows the cursor, and the raw markdown on the cursor's line.
 func (e *Editor) Focus() { e.focused = true; e.scrollToCursor() }
@@ -32,16 +48,16 @@ func (e *Editor) cells(i int) []cell {
 	if e.rawLine(i) {
 		return rawCells(e.lines[i], kind)
 	}
-	return previewLine(e.lines[i], kind, e.width)
+	return previewLine(e.lines[i], kind, e.textWidth())
 }
 
 // rows returns line i wrapped to the editor width.
 func (e *Editor) rows(i int) [][]cell {
-	return wrap(e.cells(i), e.width)
+	return wrap(e.cells(i), e.textWidth())
 }
 
 func (e *Editor) rawRows(i int) [][]cell {
-	return wrap(rawCells(e.lines[i], e.lineKinds()[i]), e.width)
+	return wrap(rawCells(e.lines[i], e.lineKinds()[i]), e.textWidth())
 }
 
 // wrap splits cells into rows that fit width, breaking after spaces when
@@ -84,7 +100,7 @@ func cellWidth(c cell, x int) int {
 	if c.text == "\t" {
 		return tabWidth - x%tabWidth
 	}
-	return textWidth(c.text)
+	return strWidth(c.text)
 }
 
 // cursorRow returns the cursor's wrapped row and column on its raw line.
@@ -155,8 +171,10 @@ func (e *Editor) Down(sel bool) {
 		rows = e.rawRows(e.cur.Line)
 		e.cur.Col = colAt(rows[0], e.goalX, len(rows) == 1, len(e.lines[e.cur.Line]))
 	default:
+		// On the last row: go to the end and scroll past the text.
 		e.cur.Col = len(e.lines[e.cur.Line])
 		e.afterMove(false)
+		e.scrollPastEnd(1)
 		return
 	}
 	e.afterMove(true)
@@ -171,8 +189,36 @@ func (e *Editor) PageUp(sel bool) {
 
 // PageDown moves the cursor down by one screen.
 func (e *Editor) PageDown(sel bool) {
-	for i := 0; i < e.height-1; i++ {
+	e.downBy(e.height-1, sel)
+}
+
+// downBy moves the cursor n rows down. On the last row, Down scrolls
+// past the end instead.
+func (e *Editor) downBy(n int, sel bool) {
+	for i := 0; i < n; i++ {
 		e.Down(sel)
+	}
+}
+
+// scrollPastEnd scrolls the view up to n rows down, leaving at most
+// ScrollPastEnd empty rows below the text and keeping the cursor visible.
+func (e *Editor) scrollPastEnd(n int) {
+	// Rows from the top of the screen to the end of the text.
+	left := len(e.rows(e.top.line)) - e.top.row
+	for l := e.top.line + 1; l < len(e.lines); l++ {
+		left += len(e.rows(l))
+	}
+	cr, _ := e.cursorRow()
+	for ; n > 0 && left > e.height-e.ScrollPastEnd; n-- {
+		if e.top == (rowPos{e.cur.Line, cr}) {
+			return
+		}
+		if e.top.row+1 < len(e.rows(e.top.line)) {
+			e.top.row++
+		} else {
+			e.top = rowPos{e.top.line + 1, 0}
+		}
+		left--
 	}
 }
 

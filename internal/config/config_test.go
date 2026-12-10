@@ -218,3 +218,35 @@ func TestAddKeybindsHelp(t *testing.T) {
 		t.Error("a missing config should not be created")
 	}
 }
+
+func TestEditorSettings(t *testing.T) {
+	var c Config
+	if !c.ShowLineNumbers() || c.PastEnd() != DefaultScrollPastEnd {
+		t.Errorf("defaults: line numbers %v, past end %d", c.ShowLineNumbers(), c.PastEnd())
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	text := "base_folder = \"/n\"\nline_numbers = false\nscroll_past_end = 10\n"
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ShowLineNumbers() || c.PastEnd() != 10 {
+		t.Errorf("loaded: line numbers %v, past end %d", c.ShowLineNumbers(), c.PastEnd())
+	}
+	// Saving keeps the user's settings.
+	c.Opened("/other")
+	if err := Save(path, c); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(path)
+	if !strings.Contains(string(saved), "line_numbers = false") || !strings.Contains(string(saved), "scroll_past_end = 10") {
+		t.Errorf("settings lost:\n%s", saved)
+	}
+	neg := -3
+	if (Config{ScrollPastEnd: &neg}).PastEnd() != 0 {
+		t.Error("negative scroll_past_end should count as 0")
+	}
+}

@@ -60,7 +60,7 @@ func (m *Model) updateEditor(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd 
 
 	switch msg.String() {
 	case "enter":
-		e.Insert("\n")
+		e.Newline()
 	case "tab":
 		e.Insert("\t")
 	case "backspace":

@@ -23,6 +23,27 @@ type Config struct {
 	// Keybinds are the user's changed keybinds, action name to key or keys.
 	// notat only reads them; the user edits them by hand.
 	Keybinds map[string]any `toml:"keybinds"`
+	// LineNumbers shows line numbers in the editor. Unset means on.
+	LineNumbers *bool `toml:"line_numbers"`
+	// ScrollPastEnd is how many empty rows the editor can scroll past the
+	// last line. Unset means DefaultScrollPastEnd.
+	ScrollPastEnd *int `toml:"scroll_past_end"`
+}
+
+// DefaultScrollPastEnd is used when scroll_past_end isn't set.
+const DefaultScrollPastEnd = 25
+
+// ShowLineNumbers reports whether the editor shows line numbers.
+func (c Config) ShowLineNumbers() bool {
+	return c.LineNumbers == nil || *c.LineNumbers
+}
+
+// PastEnd returns how many empty rows the editor can scroll past the end.
+func (c Config) PastEnd() int {
+	if c.ScrollPastEnd == nil {
+		return DefaultScrollPastEnd
+	}
+	return max(0, *c.ScrollPastEnd)
 }
 
 // maxRecent is how many recent folders are remembered.

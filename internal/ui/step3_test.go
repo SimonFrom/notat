@@ -33,7 +33,7 @@ func withConfig(t *testing.T, text string) (Model, string) {
 
 func TestHelpModal(t *testing.T) {
 	m, _ := setUp(t)
-	if !strings.Contains(m.statusBar(), "? F1 Keybinds") {
+	if !strings.Contains(m.statusBar(), "F1 Keybinds") {
 		t.Errorf("status bar = %q", m.statusBar())
 	}
 	m, _ = press(t, m, "f1")

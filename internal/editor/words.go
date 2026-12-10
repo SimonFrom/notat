@@ -98,7 +98,5 @@ func (e *Editor) JumpUp(sel bool) {
 
 // JumpDown moves the cursor 10 rows down.
 func (e *Editor) JumpDown(sel bool) {
-	for i := 0; i < jumpLines; i++ {
-		e.Down(sel)
-	}
+	e.downBy(jumpLines, sel)
 }
