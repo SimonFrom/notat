@@ -18,18 +18,22 @@ func openIn(t *testing.T, m Model, root, rel string) Model {
 	return settle(t, next.(Model), cmd)
 }
 
-func TestFollowLinkAndGoBack(t *testing.T) {
+func TestFollowLinkOpensNewTab(t *testing.T) {
 	m, root := notesFolder(t, map[string]string{
 		"Home.md":           "intro\nsee [[Plan#Next steps|the plan]] now",
 		"Projects/Plan.md":  "# Plan\ntext\n## Next steps\nmore",
 		"Projects/Other.md": "",
 	})
 	m = openIn(t, m, root, "Home.md")
+	m = typeIn(t, m, "x") // unsaved change, kept in its tab
 	m.editor.Select(editorPos(1, 6), editorPos(1, 6))
 
 	m = typeIn(t, m, "ctrl+g")
-	if m.openPath != filepath.Join(root, "Projects", "Plan.md") {
-		t.Fatalf("open = %q", m.openPath)
+	if m.prompt != nil {
+		t.Fatal("a new tab needs no prompt")
+	}
+	if m.openPath != filepath.Join(root, "Projects", "Plan.md") || len(m.tabs) != 2 || m.active != 1 {
+		t.Fatalf("open = %q, %d tabs, active %d", m.openPath, len(m.tabs), m.active)
 	}
 	if m.editor.Cursor().Line != 2 {
 		t.Errorf("cursor on line %d, want the heading on line 2", m.editor.Cursor().Line)
@@ -39,34 +43,14 @@ func TestFollowLinkAndGoBack(t *testing.T) {
 		t.Errorf("tree selection = %v", n)
 	}
 
-	m = typeIn(t, m, "alt+left")
-	if m.openPath != filepath.Join(root, "Home.md") || m.editor.Cursor() != editorPos(1, 6) {
-		t.Fatalf("back: %q at %v", m.openPath, m.editor.Cursor())
+	// Following the same link again goes to the open tab.
+	m = typeIn(t, m, "alt+1", "ctrl+g")
+	if len(m.tabs) != 2 || m.active != 1 {
+		t.Errorf("%d tabs, active %d", len(m.tabs), m.active)
 	}
-	m = typeIn(t, m, "alt+right")
-	if m.openPath != filepath.Join(root, "Projects", "Plan.md") {
-		t.Fatalf("forward: %q", m.openPath)
-	}
-	m = typeIn(t, m, "alt+right")
-	if m.message != "Nothing to go forward to" {
-		t.Errorf("message = %q", m.message)
-	}
-}
-
-func TestFollowLinkAsksAboutUnsavedChanges(t *testing.T) {
-	m, root := notesFolder(t, map[string]string{"a.md": "[[b]]", "b.md": "B"})
-	m = openIn(t, m, root, "a.md")
-	m = typeIn(t, m, "end", "x", "left", "ctrl+g")
-	if m.prompt == nil {
-		t.Fatal("unsaved changes should be asked about")
-	}
-	m = typeIn(t, m, "esc")
-	if m.openPath != filepath.Join(root, "a.md") || len(m.history.back) != 0 {
-		t.Errorf("cancel should stay: %q, history %v", m.openPath, m.history.back)
-	}
-	m = typeIn(t, m, "ctrl+g", "n")
-	if m.openPath != filepath.Join(root, "b.md") || len(m.history.back) != 1 {
-		t.Errorf("don't save should open b: %q", m.openPath)
+	m = typeIn(t, m, "alt+1")
+	if !strings.Contains(m.editor.Text(), "x") || !m.dirty() {
+		t.Error("the first tab should keep its unsaved change")
 	}
 }
 
@@ -99,7 +83,7 @@ func TestMarkdownLinkAndWebLink(t *testing.T) {
 	if m.openPath != filepath.Join(root, "sub", "b.md") {
 		t.Fatalf("open = %q", m.openPath)
 	}
-	m = typeIn(t, m, "alt+left", "end", "ctrl+g")
+	m = typeIn(t, m, "alt+1", "end", "ctrl+g")
 	if m.openPath != filepath.Join(root, "sub", "a.md") || m.message != "No link under the cursor" {
 		t.Errorf("web link: %q, %q", m.openPath, m.message)
 	}

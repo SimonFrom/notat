@@ -61,7 +61,8 @@ type Model struct {
 	saved    string // editor content as last saved
 
 	index          *links.Index  // every note, for resolving links
-	history        linkHistory   // notes to go back and forward to
+	tabs           []tab         // open notes; the active one is in the fields above
+	active         int           // index of the active tab
 	complete       *linkComplete // notes suggested after [[, nil when hidden
 	completeOff    *editor.Pos   // [[ where the suggestions were closed with Esc
 	backlinks      int           // notes linking to the open note, -1 while counting
@@ -252,7 +253,7 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch action {
 	case keymap.Quit:
-		return m.guardUnsaved(func(*Model) tea.Cmd { return tea.Quit })
+		return m.guardAllUnsaved(func(*Model) tea.Cmd { return tea.Quit })
 	case keymap.Save:
 		if m.openPath != "" {
 			if err := m.save(); err != nil {
@@ -281,10 +282,21 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		return m.openFinder(backlinksOf)
-	case keymap.GoBack:
-		return m.goBack(false)
-	case keymap.GoForward:
-		return m.goBack(true)
+	case keymap.CloseTab:
+		return m.closeTab()
+	case keymap.MoveTabLeft:
+		m.moveTab(-1)
+		return nil
+	case keymap.MoveTabRight:
+		m.moveTab(1)
+		return nil
+	}
+	for i, a := range keymap.TabActions {
+		if action == a {
+			return m.switchTab(i)
+		}
+	}
+	switch action {
 	case keymap.SwitchFocus:
 		if m.focus == focusTree {
 			return m.setFocus(focusEditor)
@@ -321,6 +333,10 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 		default:
 			t.toggle()
 		}
+	case keymap.OpenInNewTab:
+		if n := t.selected(); n != nil && !n.IsDir {
+			return m.openNoteIn(n.Path, nil, true)
+		}
 	case keymap.NewNote:
 		dir := t.targetDir()
 		m.askName("New note in "+m.relName(dir)+":", "", func(m *Model, name string) tea.Cmd {
@@ -356,16 +372,13 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 				m.fail(err)
 				return nil
 			}
-			if m.openPath != "" && vault.IsInside(m.openPath, old) {
-				m.openPath = path + strings.TrimPrefix(m.openPath, old)
-			}
+			m.renamedTabs(old, path)
 			for i, p := range m.recent {
 				if vault.IsInside(p, old) {
 					m.recent[i] = path + strings.TrimPrefix(p, old)
 				}
 			}
 			m.tree.renamed(old, path)
-			m.history.renamed(old, path)
 			m.reloadTree(path)
 			return nil
 		})
@@ -376,7 +389,7 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 		}
 		path := n.Path
 		text := fmt.Sprintf("Move %s to the trash?", m.relName(path))
-		if m.dirty() && vault.IsInside(m.openPath, path) {
+		if m.unsavedInside(path) {
 			text += " Unsaved changes will be lost."
 		}
 		m.prompt = &prompt{text: text, hint: "[y] yes  [n] no", onYes: func(m *Model) tea.Cmd {
@@ -384,9 +397,7 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 				m.fail(err)
 				return nil
 			}
-			if m.openPath != "" && vault.IsInside(m.openPath, path) {
-				m.closeNote()
-			}
+			m.closeTabsInside(path)
 			m.reloadTree("")
 			m.info("Moved to the trash")
 			return nil
@@ -403,21 +414,20 @@ func (m *Model) openNote(path string) tea.Cmd {
 // openNoteAt opens a note like openNote and, if at is given, puts the
 // cursor there, for example at the start of a search match.
 func (m *Model) openNoteAt(path string, at *editor.Pos) tea.Cmd {
-	place := func(m *Model) {
-		if at != nil {
-			m.editor.Select(*at, *at)
-		}
+	var place func(*Model)
+	if at != nil {
+		place = selectAt(at.Line, at.Col)
 	}
-	if path == m.openPath {
-		return m.loadNote(path, place)
-	}
-	return m.guardUnsaved(func(m *Model) tea.Cmd { return m.loadNote(path, place) })
+	return m.openNoteIn(path, place, false)
 }
 
-// loadNote shows the note at path in the editor without asking about
+// loadNote shows the note at path in the active tab without asking about
 // unsaved changes; callers do that first. place, if given, then moves the
 // cursor. The file tree unfolds to the note.
 func (m *Model) loadNote(path string, place func(*Model)) tea.Cmd {
+	if len(m.tabs) == 0 {
+		m.addTab()
+	}
 	if path != m.openPath {
 		content, err := vault.ReadNote(path)
 		if err != nil {
@@ -436,16 +446,6 @@ func (m *Model) loadNote(path string, place func(*Model)) tea.Cmd {
 		place(m)
 	}
 	return tea.Batch(m.setFocus(focusEditor), m.countBacklinks())
-}
-
-func (m *Model) closeNote() {
-	m.openPath = ""
-	m.saved = ""
-	m.complete, m.completeOff = nil, nil
-	m.countBacklinks()
-	m.updateLinkCheck()
-	m.editor.SetText("")
-	m.setFocus(focusTree)
 }
 
 func (m *Model) save() error {
@@ -532,7 +532,7 @@ func (m *Model) info(text string) {
 // of padding on the left.
 func (m *Model) layout() {
 	w, h := m.editorSize()
-	m.editor.SetSize(max(1, w-1), max(1, h))
+	m.editor.SetSize(max(1, w-1), max(1, h-m.tabBarHeight()))
 }
 
 // editorLeft is the screen column where editor text starts.
@@ -618,7 +618,11 @@ func (m Model) mainView() (string, *tea.Cursor) {
 			styles.faint.Render("No note open. Pick one in the file tree, or press f to create one."))
 	} else {
 		text, x, y, show := m.editor.View()
+		y += m.tabBarHeight()
 		editor = padLeft(text)
+		if m.tabBarHeight() > 0 {
+			editor = m.tabBar(ew) + "\n" + editor
+		}
 		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(m.editorLeft()+x, y)
 			cursor.Shape = tea.CursorBar

@@ -98,13 +98,13 @@ func (m *Model) switchFolder(root string) tea.Cmd {
 		m.info("That folder is already open")
 		return nil
 	}
-	return m.guardUnsaved(func(m *Model) tea.Cmd {
+	return m.guardAllUnsaved(func(m *Model) tea.Cmd {
 		m.cfg.Opened(root)
 		if err := config.Save(m.configPath, m.cfg); err != nil {
 			m.fail(err)
 			return nil
 		}
-		m.closeNote()
+		m.closeAllTabs()
 		m.tree = newFileTree()
 		m.recent = nil
 		m.treeHidden = false

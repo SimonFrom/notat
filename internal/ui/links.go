@@ -15,25 +15,6 @@ import (
 	"github.com/SimonFrom/notat/internal/vault"
 )
 
-// place is a note and a cursor position in it, for back and forward.
-type place struct {
-	path string
-	pos  editor.Pos
-}
-
-// linkHistory holds the notes to go back and forward to.
-type linkHistory struct {
-	back, forward []place
-}
-
-// here is the open note and cursor, or false if no note is open.
-func (m *Model) here() (place, bool) {
-	if m.openPath == "" {
-		return place{}, false
-	}
-	return place{m.openPath, m.editor.Cursor()}, true
-}
-
 // rel returns path relative to the notes folder, with / between folders.
 func (m *Model) rel(path string) string {
 	return filepath.ToSlash(m.relName(path))
@@ -60,27 +41,34 @@ func (m *Model) rebuildIndex() {
 	m.updateLinkCheck()
 }
 
-// updateLinkCheck tells the editor how to spot links to missing notes.
+// updateLinkCheck tells each tab's editor how to spot links to missing
+// notes.
 func (m *Model) updateLinkCheck() {
-	ix, from := m.index, ""
-	if m.openPath != "" {
-		from = m.rel(m.openPath)
+	m.storeTab()
+	check := func(e *editor.Editor, path string) {
+		ix, from := m.index, ""
+		if path != "" {
+			from = m.rel(path)
+		}
+		e.LinkExists = func(l links.Link) bool {
+			_, ok := ix.ResolveLink(l, from)
+			return ok
+		}
 	}
-	m.editor.LinkExists = func(l links.Link) bool {
-		_, ok := ix.ResolveLink(l, from)
-		return ok
+	check(m.editor, m.openPath)
+	for _, t := range m.tabs {
+		check(t.editor, t.path)
 	}
 }
 
-// followLink opens the note the link under the cursor points to, creating
-// it if it doesn't exist.
+// followLink opens the note the link under the cursor points to in a new
+// tab, creating the note if it doesn't exist.
 func (m *Model) followLink() tea.Cmd {
 	l, ok := m.editor.LinkAtCursor()
 	if !ok {
 		m.info("No link under the cursor")
 		return nil
 	}
-	from, _ := m.here()
 	jump := func(m *Model) {
 		if l.Heading == "" {
 			return
@@ -92,95 +80,26 @@ func (m *Model) followLink() tea.Cmd {
 		}
 	}
 	if l.Target == "" { // [[#Heading]]: a heading in this note
-		m.history.visit(from)
 		jump(m)
 		return nil
 	}
 	target, found := m.index.ResolveLink(l, m.rel(m.openPath))
-	if !found && links.IsAttachment(l.Target) {
+	if found {
+		return m.openNoteIn(filepath.Join(m.root, filepath.FromSlash(target)), jump, true)
+	}
+	if links.IsAttachment(l.Target) {
 		m.info("notat can only open notes, not " + l.Target)
 		return nil
 	}
-	path := filepath.Join(m.root, filepath.FromSlash(target))
-	open := func(m *Model) tea.Cmd {
-		if !found {
-			var err error
-			path, err = vault.CreateNoteAt(m.root, links.NoteName(l.Target))
-			if err != nil {
-				m.fail(err)
-				return nil
-			}
-			m.reloadTree("")
-		}
-		m.history.visit(from)
-		cmd := m.loadNote(path, jump)
-		if !found {
-			m.info("Created " + m.relName(path))
-		}
-		return cmd
-	}
-	if found && path == m.openPath {
-		return open(m)
-	}
-	return m.guardUnsaved(open)
-}
-
-// visit records from before a link is followed, and forgets forward.
-func (h *linkHistory) visit(from place) {
-	if from.path != "" {
-		h.back = append(h.back, from)
-	}
-	h.forward = nil
-}
-
-// goBack opens the note before the last followed link, or forward again.
-func (m *Model) goBack(forward bool) tea.Cmd {
-	stacks := func(m *Model) (stack, other *[]place) {
-		if forward {
-			return &m.history.forward, &m.history.back
-		}
-		return &m.history.back, &m.history.forward
-	}
-	stack, _ := stacks(m)
-	if len(*stack) == 0 {
-		if forward {
-			m.info("Nothing to go forward to")
-		} else {
-			m.info("Nothing to go back to")
-		}
+	path, err := vault.CreateNoteAt(m.root, links.NoteName(l.Target))
+	if err != nil {
+		m.fail(err)
 		return nil
 	}
-	to := (*stack)[len(*stack)-1]
-	from, _ := m.here()
-	// The prompt about unsaved changes may run this on a later copy of the
-	// model, so it looks up the history again.
-	open := func(m *Model) tea.Cmd {
-		stack, other := stacks(m)
-		*stack = (*stack)[:len(*stack)-1]
-		if !fileExists(to.path) {
-			m.fail(fmt.Errorf("%s no longer exists", m.relName(to.path)))
-			return nil
-		}
-		if from.path != "" {
-			*other = append(*other, from)
-		}
-		return m.loadNote(to.path, func(m *Model) { m.editor.Select(to.pos, to.pos) })
-	}
-	if to.path == m.openPath {
-		return open(m)
-	}
-	return m.guardUnsaved(open)
-}
-
-// renamedInHistory moves history entries under oldPath to newPath.
-func (h *linkHistory) renamed(oldPath, newPath string) {
-	for _, list := range [][]place{h.back, h.forward} {
-		for i, p := range list {
-			if vault.IsInside(p.path, oldPath) {
-				list[i].path = newPath + strings.TrimPrefix(p.path, oldPath)
-			}
-		}
-	}
+	m.reloadTree("")
+	cmd := m.openNoteIn(path, jump, true)
+	m.info("Created " + m.relName(path))
+	return cmd
 }
 
 // backlinksCounted carries the number of notes linking to a note.

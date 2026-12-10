@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -68,6 +69,7 @@ func (m Model) helpRows() []helpRow {
 				group = append(group, helpRow{binding: b})
 			}
 		}
+		group = mergeTabRows(group)
 		if len(group) > 0 {
 			rows = append(rows, helpRow{heading: keymap.ContextNames[ctx]})
 			rows = append(rows, group...)
@@ -164,4 +166,30 @@ func (m Model) helpView() string {
 		BorderForeground(lipgloss.Color("12")).
 		Padding(0, 1).
 		Render(strings.Join(lines, "\n"))
+}
+
+// mergeTabRows shows the "Go to tab" keybinds as one row.
+func mergeTabRows(rows []helpRow) []helpRow {
+	var out []helpRow
+	var keys []string
+	at := -1
+	for _, r := range rows {
+		if !slices.Contains(keymap.TabActions[:], r.binding.Action) {
+			out = append(out, r)
+			continue
+		}
+		if at < 0 {
+			at = len(out)
+			out = append(out, r)
+		}
+		keys = append(keys, r.binding.Keys...)
+	}
+	if at >= 0 && len(keys) > 1 {
+		out[at].binding = keymap.Binding{
+			Action: "tab_1…tab_9", Context: out[at].binding.Context,
+			Description: "Go to tab 1–9",
+			Keys:        []string{keys[0], "…", keys[len(keys)-1]},
+		}
+	}
+	return out
 }

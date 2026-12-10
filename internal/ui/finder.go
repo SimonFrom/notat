@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/SimonFrom/notat/internal/editor"
+	"github.com/SimonFrom/notat/internal/keymap"
 	"github.com/SimonFrom/notat/internal/search"
 	"github.com/SimonFrom/notat/internal/vault"
 )
@@ -244,7 +245,7 @@ func (m *Model) updateFinder(msg tea.KeyPressMsg) tea.Cmd {
 		m.closeFinder()
 		return nil
 	case "enter":
-		return m.pickFinder()
+		return m.pickFinder(false)
 	case "up":
 		f.cursor = f.next(f.cursor-1, -1)
 	case "down":
@@ -254,6 +255,9 @@ func (m *Model) updateFinder(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgdown":
 		f.cursor = f.next(min(len(f.items)-1, f.cursor+page), 1)
 	default:
+		if m.keys.Match(keymap.Tree, msg.String()) == keymap.OpenInNewTab {
+			return m.pickFinder(true)
+		}
 		if f.mode == backlinksOf {
 			return nil
 		}
@@ -275,8 +279,16 @@ func (m *Model) updateFinderInput(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// pickFinder opens the picked note or folder.
-func (m *Model) pickFinder() tea.Cmd {
+// selectAt returns a place func that puts the cursor at line and col.
+func selectAt(line, col int) func(*Model) {
+	return func(m *Model) {
+		at := editor.Pos{Line: line, Col: col}
+		m.editor.Select(at, at)
+	}
+}
+
+// pickFinder opens the picked note or folder, in a new tab if newTab.
+func (m *Model) pickFinder(newTab bool) tea.Cmd {
 	f := m.finder
 	if f.cursor >= len(f.items) || f.items[f.cursor].heading {
 		return nil
@@ -289,17 +301,11 @@ func (m *Model) pickFinder() tea.Cmd {
 		m.tree.selectPath(item.path)
 		return m.setFocus(focusTree)
 	case f.mode == backlinksOf && len(item.ranges) > 0:
-		// Back goes to the note the backlinks were listed for.
-		from, _ := m.here()
-		at := editor.Pos{Line: item.line, Col: item.ranges[0][0]}
-		return m.guardUnsaved(func(m *Model) tea.Cmd {
-			m.history.visit(from)
-			return m.loadNote(item.path, func(m *Model) { m.editor.Select(at, at) })
-		})
+		return m.openNoteIn(item.path, selectAt(item.line, item.ranges[0][0]), true)
 	case f.mode == searchNotes && len(item.ranges) > 0:
-		return m.openNoteAt(item.path, &editor.Pos{Line: item.line, Col: item.ranges[0][0]})
+		return m.openNoteIn(item.path, selectAt(item.line, item.ranges[0][0]), newTab)
 	default:
-		return m.openNote(item.path)
+		return m.openNoteIn(item.path, nil, newTab)
 	}
 }
 
@@ -363,9 +369,10 @@ func (m Model) finderView() string {
 	for len(lines) < listHeight+4 {
 		lines = append(lines, "")
 	}
-	hint := "Type to search · ↑↓ PgUp PgDn pick · Enter open · Esc close"
+	newTab := keymap.Display(m.keys.Keys(keymap.OpenInNewTab))
+	hint := "Type to search · ↑↓ PgUp PgDn pick · Enter open · " + newTab + " new tab · Esc close"
 	if f.mode == backlinksOf {
-		hint = "↑↓ PgUp PgDn pick · Enter open · Esc close"
+		hint = "↑↓ PgUp PgDn pick · Enter open in a new tab · Esc close"
 	}
 	lines = append(lines, "", styles.faint.Render(truncate(hint, w)))
 

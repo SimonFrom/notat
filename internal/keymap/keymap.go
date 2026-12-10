@@ -24,8 +24,10 @@ const (
 	FindNote       Action = "find_note"
 	SearchNotes    Action = "search_notes"
 	Backlinks      Action = "backlinks"
-	GoBack         Action = "go_back"
-	GoForward      Action = "go_forward"
+	CloseTab       Action = "close_tab"
+	MoveTabLeft    Action = "move_tab_left"
+	MoveTabRight   Action = "move_tab_right"
+	OpenInNewTab   Action = "open_in_new_tab"
 
 	TreeUp     Action = "tree_up"
 	TreeDown   Action = "tree_down"
@@ -46,6 +48,9 @@ const (
 	DeleteWord Action = "delete_word"
 	FollowLink Action = "follow_link"
 )
+
+// TabActions go to tab 1 to 9, in order.
+var TabActions = [9]Action{"tab_1", "tab_2", "tab_3", "tab_4", "tab_5", "tab_6", "tab_7", "tab_8", "tab_9"}
 
 // Context is where a keybind works.
 type Context int
@@ -90,8 +95,18 @@ var Defaults = []Binding{
 	// use it for their own search, so it never reaches notat.
 	{SearchNotes, General, "Search words in all notes", []string{"ctrl+f"}},
 	{Backlinks, General, "Show notes that link to this note", []string{"ctrl+l"}},
-	{GoBack, General, "Go back to the note before a link", []string{"alt+left"}},
-	{GoForward, General, "Go forward again", []string{"alt+right"}},
+	{TabActions[0], General, "Go to tab 1", []string{"alt+1"}},
+	{TabActions[1], General, "Go to tab 2", []string{"alt+2"}},
+	{TabActions[2], General, "Go to tab 3", []string{"alt+3"}},
+	{TabActions[3], General, "Go to tab 4", []string{"alt+4"}},
+	{TabActions[4], General, "Go to tab 5", []string{"alt+5"}},
+	{TabActions[5], General, "Go to tab 6", []string{"alt+6"}},
+	{TabActions[6], General, "Go to tab 7", []string{"alt+7"}},
+	{TabActions[7], General, "Go to tab 8", []string{"alt+8"}},
+	{TabActions[8], General, "Go to tab 9", []string{"alt+9"}},
+	{CloseTab, General, "Close tab", []string{"alt+q"}},
+	{MoveTabLeft, General, "Move tab left", []string{"alt+left"}},
+	{MoveTabRight, General, "Move tab right", []string{"alt+right"}},
 
 	{TreeUp, Tree, "Move up", []string{"up"}},
 	{TreeDown, Tree, "Move down", []string{"down"}},
@@ -101,6 +116,7 @@ var Defaults = []Binding{
 	{NewFolder, Tree, "New folder", []string{"F"}},
 	{Rename, Tree, "Rename", []string{"r"}},
 	{DeleteItem, Tree, "Move to trash", []string{"d"}},
+	{OpenInNewTab, Tree, "Open note in a new tab (also in Find note)", []string{"alt+enter"}},
 
 	{Undo, Editor, "Undo", []string{"ctrl+z"}},
 	{Redo, Editor, "Redo", []string{"ctrl+y", "ctrl+shift+z"}},
