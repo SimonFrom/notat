@@ -33,8 +33,8 @@ func withConfig(t *testing.T, text string) (Model, string) {
 
 func TestHelpModal(t *testing.T) {
 	m, _ := setUp(t)
-	if !strings.Contains(m.statusBar(), "F1 Keybinds") {
-		t.Errorf("status bar = %q", m.statusBar())
+	if !strings.Contains(m.View().Content, "F1  Keybinds") {
+		t.Error("the file tree should show the help key")
 	}
 	m, _ = press(t, m, "f1")
 	if m.help == nil {

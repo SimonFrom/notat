@@ -36,28 +36,30 @@ const (
 	GitPull        Action = "git_pull"
 	GitPush        Action = "git_push"
 
-	TreeUp      Action = "tree_up"
-	TreeDown    Action = "tree_down"
-	TreeOpen    Action = "tree_open"
-	TreeClose   Action = "tree_close"
-	NewNote     Action = "new_note"
-	NewFolder   Action = "new_folder"
-	Rename      Action = "rename"
-	DeleteItem  Action = "delete"
-	Undo        Action = "undo"
-	Redo        Action = "redo"
-	SelectAll   Action = "select_all"
-	Copy        Action = "copy"
-	WordLeft    Action = "word_left"
-	WordRight   Action = "word_right"
-	JumpUp      Action = "jump_up"
-	JumpDown    Action = "jump_down"
-	DeleteWord  Action = "delete_word"
-	FollowLink  Action = "follow_link"
-	DocStart    Action = "doc_start"
-	DocEnd      Action = "doc_end"
-	CursorAbove Action = "cursor_above"
-	CursorBelow Action = "cursor_below"
+	TreeUp       Action = "tree_up"
+	TreeDown     Action = "tree_down"
+	TreeOpen     Action = "tree_open"
+	TreeClose    Action = "tree_close"
+	NewNote      Action = "new_note"
+	NewFolder    Action = "new_folder"
+	Rename       Action = "rename"
+	DeleteItem   Action = "delete"
+	Undo         Action = "undo"
+	Redo         Action = "redo"
+	SelectAll    Action = "select_all"
+	Copy         Action = "copy"
+	WordLeft     Action = "word_left"
+	WordRight    Action = "word_right"
+	JumpUp       Action = "jump_up"
+	JumpDown     Action = "jump_down"
+	DeleteWord   Action = "delete_word"
+	FollowLink   Action = "follow_link"
+	DocStart     Action = "doc_start"
+	DocEnd       Action = "doc_end"
+	CursorAbove  Action = "cursor_above"
+	CursorBelow  Action = "cursor_below"
+	MoveLineUp   Action = "move_line_up"
+	MoveLineDown Action = "move_line_down"
 )
 
 // TabActions go to tab 1 to 9, in order.
@@ -146,8 +148,10 @@ var Defaults = []Binding{
 	{JumpDown, Editor, "Jump 10 lines down", []string{"ctrl+down"}},
 	{DocStart, Editor, "Go to the start of the note", []string{"ctrl+alt+up"}},
 	{DocEnd, Editor, "Go to the end of the note", []string{"ctrl+alt+down"}},
-	{CursorAbove, Editor, "Add a cursor on the line above", []string{"alt+up"}},
-	{CursorBelow, Editor, "Add a cursor on the line below", []string{"alt+down"}},
+	{MoveLineUp, Editor, "Move line or selected lines up", []string{"alt+up"}},
+	{MoveLineDown, Editor, "Move line or selected lines down", []string{"alt+down"}},
+	{CursorAbove, Editor, "Add a cursor on the line above", []string{"alt+shift+up"}},
+	{CursorBelow, Editor, "Add a cursor on the line below", []string{"alt+shift+down"}},
 	{DeleteWord, Editor, "Delete word before the cursor", []string{"ctrl+backspace", "ctrl+h"}},
 	// Not Ctrl+Enter: many terminals send it as a plain Enter.
 	{FollowLink, Editor, "Follow the link under the cursor", []string{"ctrl+g"}},

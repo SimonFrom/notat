@@ -4,12 +4,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/SimonFrom/notat/internal/vault"
+	"github.com/SimonFrom/notat/internal/collection"
 )
 
 // fileTree is the collapsible folder view on the left.
 type fileTree struct {
-	root     *vault.Node
+	root     *collection.Node
 	expanded map[string]bool // folder paths that are open
 	rows     []treeRow       // visible rows, top to bottom
 	cursor   int
@@ -17,7 +17,7 @@ type fileTree struct {
 }
 
 type treeRow struct {
-	node  *vault.Node
+	node  *collection.Node
 	depth int
 }
 
@@ -26,7 +26,7 @@ func newFileTree() *fileTree {
 }
 
 // setRoot replaces the tree content and keeps the selection when possible.
-func (t *fileTree) setRoot(root *vault.Node) {
+func (t *fileTree) setRoot(root *collection.Node) {
 	var prev string
 	if n := t.selected(); n != nil {
 		prev = n.Path
@@ -46,7 +46,7 @@ func (t *fileTree) rebuild() {
 	t.cursor = clamp(t.cursor, 0, len(t.rows)-1)
 }
 
-func (t *fileTree) addRows(nodes []*vault.Node, depth int) {
+func (t *fileTree) addRows(nodes []*collection.Node, depth int) {
 	for _, n := range nodes {
 		t.rows = append(t.rows, treeRow{node: n, depth: depth})
 		if n.IsDir && t.expanded[n.Path] {
@@ -55,7 +55,7 @@ func (t *fileTree) addRows(nodes []*vault.Node, depth int) {
 	}
 }
 
-func (t *fileTree) selected() *vault.Node {
+func (t *fileTree) selected() *collection.Node {
 	if t.cursor < 0 || t.cursor >= len(t.rows) {
 		return nil
 	}
@@ -123,7 +123,7 @@ func (t *fileTree) selectPath(path string) {
 	if t.root == nil {
 		return
 	}
-	for dir := filepath.Dir(path); dir != t.root.Path && vault.IsInside(dir, t.root.Path); dir = filepath.Dir(dir) {
+	for dir := filepath.Dir(path); dir != t.root.Path && collection.IsInside(dir, t.root.Path); dir = filepath.Dir(dir) {
 		t.expanded[dir] = true
 	}
 	t.rebuild()
@@ -152,16 +152,24 @@ func (t *fileTree) targetDir() string {
 // renamed moves the open/closed state of folders from oldPath to newPath.
 func (t *fileTree) renamed(oldPath, newPath string) {
 	for p, open := range t.expanded {
-		if vault.IsInside(p, oldPath) {
+		if collection.IsInside(p, oldPath) {
 			delete(t.expanded, p)
 			t.expanded[newPath+strings.TrimPrefix(p, oldPath)] = open
 		}
 	}
 }
 
-func (t *fileTree) view(width, height int, focused bool, openPath string) string {
+// view draws the tree in width × height, with footer (key hints) at the
+// bottom when there is room for it.
+func (t *fileTree) view(width, height int, focused bool, openPath string, footer []string) string {
 	lines := []string{truncate(" "+t.root.Name, width), ""}
 	lines[0] = styles.treeHeader.Render(pad(lines[0], width))
+	if height < len(footer)+6 {
+		footer = nil // too low: the notes matter more
+	}
+	if len(footer) > 0 {
+		height -= len(footer) + 1
+	}
 
 	visible := height - len(lines)
 	if visible < 1 {
@@ -187,7 +195,7 @@ func (t *fileTree) view(width, height int, focused bool, openPath string) string
 				icon = "▾ "
 			}
 		}
-		line := pad(truncate(" "+strings.Repeat("  ", r.depth)+icon+vault.DisplayName(r.node.Name), width), width)
+		line := pad(truncate(" "+strings.Repeat("  ", r.depth)+icon+collection.DisplayName(r.node.Name), width), width)
 		switch {
 		case i == t.cursor && focused:
 			line = styles.treeCursor.Render(line)
@@ -199,6 +207,14 @@ func (t *fileTree) view(width, height int, focused bool, openPath string) string
 			line = styles.treeDir.Render(line)
 		}
 		lines = append(lines, line)
+	}
+	if len(footer) > 0 {
+		for len(lines) < height+1 {
+			lines = append(lines, "")
+		}
+		for _, f := range footer {
+			lines = append(lines, styles.faint.Render(truncate(" "+f, width)))
+		}
 	}
 	return strings.Join(lines, "\n")
 }

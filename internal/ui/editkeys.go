@@ -35,6 +35,13 @@ func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 	}
 
 	switch action {
+	case keymap.MoveLineUp, keymap.MoveLineDown:
+		dir := 1
+		if action == keymap.MoveLineUp {
+			dir = -1
+		}
+		e.MoveLines(dir)
+		return nil
 	case keymap.CursorAbove:
 		if !e.AddCursorAbove() {
 			m.info("No line above")

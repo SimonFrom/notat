@@ -12,10 +12,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/SimonFrom/notat/internal/collection"
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/keymap"
 	"github.com/SimonFrom/notat/internal/search"
-	"github.com/SimonFrom/notat/internal/vault"
 )
 
 const (
@@ -91,7 +91,7 @@ func (m *Model) openFinder(mode finderMode) tea.Cmd {
 }
 
 // collectCandidates adds every note and folder under node to f.
-func (m *Model) collectCandidates(f *finder, node *vault.Node) {
+func (m *Model) collectCandidates(f *finder, node *collection.Node) {
 	for _, n := range node.Children {
 		rel := m.relName(n.Path)
 		if !n.IsDir {
@@ -122,7 +122,7 @@ func (m *Model) refreshFinder() tea.Cmd {
 	if f.mode == findNote {
 		if query == "" {
 			for _, path := range m.recent {
-				if vault.IsFolder(path) || !fileExists(path) {
+				if collection.IsFolder(path) || !fileExists(path) {
 					continue
 				}
 				rel := strings.TrimSuffix(m.relName(path), filepath.Ext(path))

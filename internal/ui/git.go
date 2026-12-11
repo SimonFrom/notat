@@ -10,8 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/SimonFrom/notat/internal/collection"
 	"github.com/SimonFrom/notat/internal/git"
-	"github.com/SimonFrom/notat/internal/vault"
 )
 
 const gitTimeout = 2 * time.Minute
@@ -65,7 +65,7 @@ func (m *Model) gitPush() tea.Cmd {
 	var names []string
 	for _, t := range m.tabs {
 		if t.dirty() {
-			names = append(names, vault.DisplayName(filepath.Base(t.path)))
+			names = append(names, collection.DisplayName(filepath.Base(t.path)))
 		}
 	}
 	if len(names) == 0 {
@@ -90,7 +90,7 @@ func (m *Model) startPush() tea.Cmd {
 	m.gitBusy = true
 	m.info("Pushing…")
 	root := m.root
-	message := "vault backup: " + time.Now().Format("2006-01-02 15:04:05")
+	message := "collection backup: " + time.Now().Format("2006-01-02 15:04:05")
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 		defer cancel()
@@ -107,7 +107,7 @@ func (m *Model) saveAll() error {
 			continue
 		}
 		text := t.editor.Text()
-		if err := vault.SaveNote(t.path, text); err != nil {
+		if err := collection.SaveNote(t.path, text); err != nil {
 			return err
 		}
 		m.tabs[i].saved = text
@@ -167,7 +167,7 @@ func (m *Model) refreshTabs() {
 	var kept []string
 	for i := len(m.tabs) - 1; i >= 0; i-- {
 		t := m.tabs[i]
-		text, err := vault.ReadNote(t.path)
+		text, err := collection.ReadNote(t.path)
 		switch {
 		case err != nil && !t.dirty():
 			m.removeTab(i) // deleted by the pull

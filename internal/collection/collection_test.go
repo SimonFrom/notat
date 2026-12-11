@@ -1,4 +1,4 @@
-package vault
+package collection
 
 import (
 	"os"
@@ -42,7 +42,7 @@ func TestOpenFolderKeepsExisting(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !exists(filepath.Join(root, "note.md")) || !exists(filepath.Join(root, ".obsidian", "app.json")) {
-		t.Error("existing vault content was changed")
+		t.Error("existing collection content was changed")
 	}
 }
 

@@ -5,11 +5,29 @@ import (
 	"testing"
 )
 
-func TestStatusBarKeybindHint(t *testing.T) {
+// The key hints moved from the bottom bar to the file tree in step 14.
+func TestKeyHintsInFileTree(t *testing.T) {
 	m, _ := setUp(t)
-	bar := m.statusBar()
-	if !strings.Contains(bar, "F1 Keybinds") || strings.Contains(bar, "?") {
+	if bar := m.statusBar(); strings.Contains(bar, "Keybinds") {
 		t.Errorf("status bar = %q", bar)
+	}
+	view := m.View().Content
+	for _, want := range []string{"F1  Keybinds", "F2  Markdown cheatsheet", "F3  Themes"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("file tree is missing %q", want)
+		}
+	}
+	m, _ = press(t, m, "ctrl+b") // hide the tree
+	if strings.Contains(m.View().Content, "Keybinds") {
+		t.Error("with the tree hidden, the hints are hidden too")
+	}
+	m, _ = press(t, m, "ctrl+b") // show it again
+	if !strings.Contains(m.View().Content, "Keybinds") {
+		t.Fatal("the hints should be back with the tree")
+	}
+	m.height = 8
+	if strings.Contains(m.View().Content, "Keybinds") {
+		t.Error("a low window has no room for the hints")
 	}
 }
 

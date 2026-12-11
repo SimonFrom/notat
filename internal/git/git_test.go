@@ -59,11 +59,11 @@ func TestPushAndPull(t *testing.T) {
 	ctx := context.Background()
 
 	write(t, a, "note.md", "from a")
-	res, err := Push(ctx, a, "vault backup: test")
+	res, err := Push(ctx, a, "collection backup: test")
 	if err != nil || !res.Committed {
 		t.Fatalf("Push = %+v, %v", res, err)
 	}
-	res, err = Push(ctx, a, "vault backup: test")
+	res, err = Push(ctx, a, "collection backup: test")
 	if err != nil || res.Committed || !res.UpToDate {
 		t.Errorf("second Push = %+v, %v", res, err)
 	}

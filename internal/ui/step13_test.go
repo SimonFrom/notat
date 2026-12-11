@@ -36,8 +36,8 @@ func TestLogoHiddenWhenTooSmall(t *testing.T) {
 	}
 }
 
-// twoVaults saves a config with two existing folders and a missing one.
-func twoVaults(t *testing.T) (cfgPath, first, second string) {
+// twoCollections saves a config with two existing folders and a missing one.
+func twoCollections(t *testing.T) (cfgPath, first, second string) {
 	t.Helper()
 	tmp := t.TempDir()
 	first, second = filepath.Join(tmp, "work"), filepath.Join(tmp, "home")
@@ -57,11 +57,11 @@ func twoVaults(t *testing.T) (cfgPath, first, second string) {
 	return cfgPath, first, second
 }
 
-func TestSplashChoosesVault(t *testing.T) {
-	cfgPath, first, second := twoVaults(t)
+func TestSplashChoosesCollection(t *testing.T) {
+	cfgPath, first, second := twoCollections(t)
 	m := New(cfgPath)
 	if m.screen != screenSplash || m.Init() != nil {
-		t.Fatal("several vaults should show the splash, without opening one yet")
+		t.Fatal("several collections should show the splash, without opening one yet")
 	}
 	if strings.Join(m.splash.folders, ",") != first+","+second {
 		t.Errorf("folders = %v, missing folders should be left out", m.splash.folders)
@@ -69,7 +69,7 @@ func TestSplashChoosesVault(t *testing.T) {
 	next, _ := m.Update(windowSize(100, 30))
 	m = next.(Model)
 	view := m.View().Content
-	if !strings.Contains(view, logoLine) || !strings.Contains(view, "Open a vault") || !strings.Contains(view, "home") {
+	if !strings.Contains(view, logoLine) || !strings.Contains(view, "Open a collection") || !strings.Contains(view, "home") {
 		t.Errorf("splash view:\n%s", view)
 	}
 	m, _ = press(t, m, "down", "enter")
@@ -77,20 +77,20 @@ func TestSplashChoosesVault(t *testing.T) {
 		t.Fatalf("root = %q", m.root)
 	}
 	if cfg, _ := config.Load(cfgPath); cfg.BaseFolder != second {
-		t.Error("the chosen vault should be remembered")
+		t.Error("the chosen collection should be remembered")
 	}
 }
 
-func TestOneVaultSkipsSplash(t *testing.T) {
+func TestOneCollectionSkipsSplash(t *testing.T) {
 	m, _ := setUp(t)
 	again := New(m.configPath)
 	if again.screen != screenMain || again.splash != nil {
-		t.Error("with one vault, notat opens it straight away")
+		t.Error("with one collection, notat opens it straight away")
 	}
 }
 
 func TestSplashQuits(t *testing.T) {
-	cfgPath, _, _ := twoVaults(t)
+	cfgPath, _, _ := twoCollections(t)
 	_, cmd := press(t, New(cfgPath), "ctrl+q")
 	if cmd == nil {
 		t.Error("ctrl+q should quit from the splash")
@@ -100,7 +100,7 @@ func TestSplashQuits(t *testing.T) {
 func TestMultiCursorKeys(t *testing.T) {
 	m, _ := setUp(t)
 	m, _ = press(t, m, "f", "list", "enter", "one", "enter", "two", "enter", "three")
-	m, _ = press(t, m, "ctrl+alt+up", "alt+down", "alt+down")
+	m, _ = press(t, m, "ctrl+alt+up", "alt+shift+down", "alt+shift+down")
 	if m.editor.Cursors() != 3 {
 		t.Fatalf("cursors = %d", m.editor.Cursors())
 	}
@@ -111,7 +111,7 @@ func TestMultiCursorKeys(t *testing.T) {
 	if got := m.editor.Text(); got != "- one!\n- two!\n- three!" {
 		t.Fatalf("text = %q", got)
 	}
-	m, _ = press(t, m, "alt+down")
+	m, _ = press(t, m, "alt+shift+down")
 	if m.message != "No line below" {
 		t.Errorf("message = %q", m.message)
 	}

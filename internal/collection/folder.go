@@ -1,6 +1,6 @@
-// Package vault works with the notes folder: reading the tree and creating,
+// Package collection works with the notes folder: reading the tree and creating,
 // renaming, saving and trashing notes and folders. It has no UI code.
-package vault
+package collection
 
 import (
 	"errors"

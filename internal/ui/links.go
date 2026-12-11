@@ -9,10 +9,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/SimonFrom/notat/internal/collection"
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/links"
 	"github.com/SimonFrom/notat/internal/search"
-	"github.com/SimonFrom/notat/internal/vault"
 )
 
 // rel returns path relative to the notes folder, with / between folders.
@@ -24,8 +24,8 @@ func (m *Model) rel(path string) string {
 // file tree is read.
 func (m *Model) rebuildIndex() {
 	var notes []string
-	var walk func(n *vault.Node)
-	walk = func(n *vault.Node) {
+	var walk func(n *collection.Node)
+	walk = func(n *collection.Node) {
 		for _, c := range n.Children {
 			if c.IsDir {
 				walk(c)
@@ -91,7 +91,7 @@ func (m *Model) followLink() tea.Cmd {
 		m.info("notat can only open notes, not " + l.Target)
 		return nil
 	}
-	path, err := vault.CreateNoteAt(m.root, links.NoteName(l.Target))
+	path, err := collection.CreateNoteAt(m.root, links.NoteName(l.Target))
 	if err != nil {
 		m.fail(err)
 		return nil

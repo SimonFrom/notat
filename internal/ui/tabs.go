@@ -8,8 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/SimonFrom/notat/internal/collection"
 	"github.com/SimonFrom/notat/internal/editor"
-	"github.com/SimonFrom/notat/internal/vault"
 )
 
 // tab is an open note. The active tab's note lives in m.editor,
@@ -167,7 +167,7 @@ func (m *Model) removeTab(i int) {
 func (m *Model) closeTabsInside(path string) {
 	m.storeTab()
 	for i := len(m.tabs) - 1; i >= 0; i-- {
-		if vault.IsInside(m.tabs[i].path, path) {
+		if collection.IsInside(m.tabs[i].path, path) {
 			m.removeTab(i)
 		}
 	}
@@ -191,7 +191,7 @@ func (m *Model) moveTab(dir int) {
 func (m *Model) unsavedInside(path string) bool {
 	m.storeTab()
 	for _, t := range m.tabs {
-		if t.dirty() && vault.IsInside(t.path, path) {
+		if t.dirty() && collection.IsInside(t.path, path) {
 			return true
 		}
 	}
@@ -202,7 +202,7 @@ func (m *Model) unsavedInside(path string) bool {
 func (m *Model) renamedTabs(oldPath, newPath string) {
 	m.storeTab()
 	for i, t := range m.tabs {
-		if vault.IsInside(t.path, oldPath) {
+		if collection.IsInside(t.path, oldPath) {
 			m.tabs[i].path = newPath + strings.TrimPrefix(t.path, oldPath)
 		}
 	}
@@ -279,7 +279,7 @@ func (m Model) tabSpans(width, from, to, center int) (spans []tabSpan, moreLeft,
 	m.storeTab()
 	labels := make([]string, len(m.tabs))
 	for i, t := range m.tabs {
-		name := vault.DisplayName(filepath.Base(t.path))
+		name := collection.DisplayName(filepath.Base(t.path))
 		mark := ""
 		if t.dirty() {
 			mark = " ●"

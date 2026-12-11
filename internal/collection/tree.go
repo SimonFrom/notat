@@ -1,4 +1,4 @@
-package vault
+package collection
 
 import (
 	"os"

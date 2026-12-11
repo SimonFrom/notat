@@ -99,7 +99,7 @@ func TestPullOnOpenAndPush(t *testing.T) {
 		t.Fatalf("message = %q, dirty %v", m.message, m.dirty())
 	}
 	out, err := exec.Command("git", "-C", notes, "log", "-1", "--format=%s").Output()
-	if err != nil || !strings.HasPrefix(string(out), "vault backup: ") {
+	if err != nil || !strings.HasPrefix(string(out), "collection backup: ") {
 		t.Errorf("commit message = %q, %v", out, err)
 	}
 

@@ -13,12 +13,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/SimonFrom/notat/internal/collection"
 	"github.com/SimonFrom/notat/internal/config"
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/keymap"
 	"github.com/SimonFrom/notat/internal/links"
 	"github.com/SimonFrom/notat/internal/theme"
-	"github.com/SimonFrom/notat/internal/vault"
 )
 
 const (
@@ -31,7 +31,7 @@ type screen int
 const (
 	screenSetup  screen = iota // choosing the notes folder
 	screenMain                 // file tree and editor
-	screenSplash               // logo and a list of vaults to open
+	screenSplash               // logo and a list of collections to open
 )
 
 type focus int
@@ -117,15 +117,15 @@ func New(configPath string) Model {
 		// First launch: ask for a folder.
 	case err != nil:
 		m.setupText = fmt.Sprintf("Couldn't read %s (%v). Choose your notes folder again:", configPath, err)
-	case !vault.IsFolder(cfg.BaseFolder):
+	case !collection.IsFolder(cfg.BaseFolder):
 		m.setupText = fmt.Sprintf("Your notes folder %s doesn't exist anymore. Choose a folder:", cfg.BaseFolder)
 		m.setupInput.SetValue(cfg.BaseFolder)
 		m.setupInput.CursorEnd()
 	case len(startFolders(cfg)) > 1:
 		m.screen = screenSplash
-		m.splash = &splash{folders: startFolders(cfg)}
+		m.splash = newSplash(startFolders(cfg))
 	default:
-		m.initCmd = m.openVault(cfg.BaseFolder)
+		m.initCmd = m.openCollection(cfg.BaseFolder)
 	}
 	if len(m.keyErrors) > 0 {
 		m.fail(fmt.Errorf("config.toml: %s (%s shows all)", m.keyErrors[0], keymap.Display(m.keys.Keys(keymap.Help)[:1])))
@@ -223,6 +223,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch {
 	case m.screen == screenSetup:
 		m.setupInput, cmd = m.setupInput.Update(msg)
+	case m.screen == screenSplash:
+		if m.splash.naming {
+			m.splash.input, cmd = m.splash.input.Update(msg)
+		}
 	case m.prompt != nil && m.prompt.hasInput:
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
 	case m.picker != nil:
@@ -246,7 +250,7 @@ func (m *Model) updateSetup(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch msg.String() {
 	case "enter":
-		root, err := vault.OpenFolder(m.setupInput.Value())
+		root, err := collection.OpenFolder(m.setupInput.Value())
 		if err != nil {
 			m.fail(err)
 			return nil
@@ -256,20 +260,20 @@ func (m *Model) updateSetup(msg tea.KeyPressMsg) tea.Cmd {
 			m.fail(err)
 			return nil
 		}
-		return m.openVault(root)
+		return m.openCollection(root)
 	}
 	var cmd tea.Cmd
 	m.setupInput, cmd = m.setupInput.Update(msg)
 	return cmd
 }
 
-// openVault shows the notes folder at root and pulls it if it's a git repo.
-func (m *Model) openVault(root string) tea.Cmd {
+// openCollection shows the notes folder at root and pulls it if it's a git repo.
+func (m *Model) openCollection(root string) tea.Cmd {
 	m.root = root
 	m.screen = screenMain
 	m.focus = focusTree
 	m.reloadTree("")
-	return m.gitPull(true)
+	return tea.Batch(m.restoreSession(root), m.gitPull(true))
 }
 
 func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
@@ -282,7 +286,11 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 
 	switch action {
 	case keymap.Quit:
-		return m.guardAllUnsaved(func(*Model) tea.Cmd { return tea.Quit })
+		st := m.sessionState()
+		return m.guardAllUnsaved(func(m *Model) tea.Cmd {
+			m.saveSession(st) // quitting anyway; nowhere to show an error
+			return tea.Quit
+		})
 	case keymap.Save:
 		if m.openPath != "" {
 			if err := m.save(); err != nil {
@@ -392,7 +400,7 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 	case keymap.NewNote:
 		dir := t.targetDir()
 		m.askName("New note in "+m.relName(dir)+":", "", func(m *Model, name string) tea.Cmd {
-			path, err := vault.CreateNote(dir, name)
+			path, err := collection.CreateNote(dir, name)
 			if err != nil {
 				m.fail(err)
 				return nil
@@ -403,7 +411,7 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 	case keymap.NewFolder:
 		dir := t.targetDir()
 		m.askName("New folder in "+m.relName(dir)+":", "", func(m *Model, name string) tea.Cmd {
-			path, err := vault.CreateFolder(dir, name)
+			path, err := collection.CreateFolder(dir, name)
 			if err != nil {
 				m.fail(err)
 				return nil
@@ -418,15 +426,15 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 			return nil
 		}
 		old := n.Path
-		m.askName("Rename "+m.relName(old)+" to:", vault.DisplayName(n.Name), func(m *Model, name string) tea.Cmd {
-			path, err := vault.Rename(old, name)
+		m.askName("Rename "+m.relName(old)+" to:", collection.DisplayName(n.Name), func(m *Model, name string) tea.Cmd {
+			path, err := collection.Rename(old, name)
 			if err != nil {
 				m.fail(err)
 				return nil
 			}
 			m.renamedTabs(old, path)
 			for i, p := range m.recent {
-				if vault.IsInside(p, old) {
+				if collection.IsInside(p, old) {
 					m.recent[i] = path + strings.TrimPrefix(p, old)
 				}
 			}
@@ -445,7 +453,7 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 			text += " Unsaved changes will be lost."
 		}
 		m.prompt = &prompt{text: text, hint: "[y] yes  [n] no", onYes: func(m *Model) tea.Cmd {
-			if err := vault.Trash(path); err != nil {
+			if err := collection.Trash(path); err != nil {
 				m.fail(err)
 				return nil
 			}
@@ -481,7 +489,7 @@ func (m *Model) loadNote(path string, place func(*Model)) tea.Cmd {
 		m.addTab()
 	}
 	if path != m.openPath {
-		content, err := vault.ReadNote(path)
+		content, err := collection.ReadNote(path)
 		if err != nil {
 			m.fail(err)
 			return nil
@@ -502,7 +510,7 @@ func (m *Model) loadNote(path string, place func(*Model)) tea.Cmd {
 
 func (m *Model) save() error {
 	content := m.editor.Text()
-	if err := vault.SaveNote(m.openPath, content); err != nil {
+	if err := collection.SaveNote(m.openPath, content); err != nil {
 		return err
 	}
 	m.saved = content
@@ -551,7 +559,7 @@ func (m *Model) setFocus(f focus) tea.Cmd {
 
 // reloadTree rereads the notes folder and selects path if given.
 func (m *Model) reloadTree(path string) {
-	root, err := vault.ReadTree(m.root)
+	root, err := collection.ReadTree(m.root)
 	if err != nil {
 		m.fail(err)
 		return
@@ -718,7 +726,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 
 	body := editor
 	if tw := m.treeSize(); tw > 0 {
-		tree := m.tree.view(tw, h, m.focus == focusTree, m.openPath)
+		tree := m.tree.view(tw, h, m.focus == focusTree, m.openPath, m.keyHints())
 		sep := styles.separator.Render(strings.TrimSuffix(strings.Repeat("│\n", h), "\n"))
 		body = lipgloss.JoinHorizontal(lipgloss.Top, fixHeight(tree, h), sep, editor)
 	}
@@ -796,10 +804,7 @@ func (m Model) statusBar() string {
 	right := ""
 	if m.openPath != "" {
 		text := m.editor.Text()
-		right = m.backlinkStatus() + fmt.Sprintf("%d words · %d characters   ", vault.WordCount(text), vault.CharCount(text))
-	}
-	if keys := m.keys.Keys(keymap.Help); len(keys) > 0 {
-		right += keymap.Display(keys[:1]) + " Keybinds "
+		right = m.backlinkStatus() + fmt.Sprintf("%d words · %d characters   ", collection.WordCount(text), collection.CharCount(text))
 	}
 	space := m.width - lipgloss.Width(left) - lipgloss.Width(state) - lipgloss.Width(right)
 	if space < 1 {
@@ -807,6 +812,20 @@ func (m Model) statusBar() string {
 		space = 1
 	}
 	return styles.statusBar.Render(left) + state + styles.statusBar.Render(strings.Repeat(" ", space)+right)
+}
+
+// keyHints are the help keys shown at the bottom of the file tree.
+func (m Model) keyHints() []string {
+	var hints []string
+	for _, h := range []struct {
+		action keymap.Action
+		text   string
+	}{{keymap.Help, "Keybinds"}, {keymap.Cheatsheet, "Markdown cheatsheet"}, {keymap.ThemePicker, "Themes"}} {
+		if keys := m.keys.Keys(h.action); len(keys) > 0 {
+			hints = append(hints, keymap.Display(keys[:1])+"  "+h.text)
+		}
+	}
+	return hints
 }
 
 // fixHeight pads or cuts s to exactly h lines.

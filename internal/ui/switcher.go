@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/SimonFrom/notat/internal/collection"
 	"github.com/SimonFrom/notat/internal/config"
-	"github.com/SimonFrom/notat/internal/vault"
 )
 
 // switcher is the modal for opening another notes folder.
@@ -51,7 +51,7 @@ func (m *Model) updateSwitcher(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		s.input.Blur()
 	case s.inPath && key == "enter":
-		root, err := vault.OpenFolder(s.input.Value())
+		root, err := collection.OpenFolder(s.input.Value())
 		if err != nil {
 			m.fail(err)
 			return nil
@@ -67,7 +67,7 @@ func (m *Model) updateSwitcher(msg tea.KeyPressMsg) tea.Cmd {
 		s.cursor = min(len(s.folders)-1, s.cursor+1)
 	case key == "enter" && len(s.folders) > 0:
 		folder := s.folders[s.cursor]
-		if !vault.IsFolder(folder) {
+		if !collection.IsFolder(folder) {
 			m.info(tildePath(folder) + " doesn't exist anymore. Press Delete to remove it from the list.")
 			return nil
 		}
@@ -98,7 +98,12 @@ func (m *Model) switchFolder(root string) tea.Cmd {
 		m.info("That folder is already open")
 		return nil
 	}
+	st := m.sessionState()
 	return m.guardAllUnsaved(func(m *Model) tea.Cmd {
+		if err := m.saveSession(st); err != nil {
+			m.fail(err)
+			return nil
+		}
 		m.cfg.Opened(root)
 		if err := config.Save(m.configPath, m.cfg); err != nil {
 			m.fail(err)
@@ -109,7 +114,7 @@ func (m *Model) switchFolder(root string) tea.Cmd {
 		m.recent = nil
 		m.treeHidden = false
 		m.gitBusy = false // a running git command belongs to the old folder
-		cmd := m.openVault(root)
+		cmd := m.openCollection(root)
 		m.info("Opened " + tildePath(root))
 		return cmd
 	})
@@ -132,7 +137,7 @@ func (s *switcher) view(width, height int, current string) string {
 			mark = "● "
 		}
 		text := tildePath(f)
-		missing := !vault.IsFolder(f)
+		missing := !collection.IsFolder(f)
 		if missing {
 			text += " (missing)"
 		}
