@@ -39,6 +39,13 @@ var Roles = []Role{
 	{"highlight", "background of ==highlights=="},
 	{"highlight_text", "text of ==highlights=="},
 	{"code", "background of code"},
+	{"code_keyword", "keywords in code blocks"},
+	{"code_string", "strings in code blocks"},
+	{"code_comment", "comments in code blocks"},
+	{"code_number", "numbers in code blocks"},
+	{"code_type", "types and class names in code blocks"},
+	{"code_function", "function names in code blocks"},
+	{"code_operator", "operators in code blocks"},
 	{"quote", "the bar in front of quotes"},
 	{"list_marker", "bullets, numbers and task boxes"},
 	{"link", "markdown links"},
@@ -92,6 +99,8 @@ var terminal = map[string]string{
 	"folder": "12", "unfocused_selected": "8",
 	"bar": "8", "bar_text": "15", "saved": "10", "unsaved": "11",
 	"message": "10", "error": "9", "border": "12",
+	"code_keyword": "13", "code_string": "10", "code_comment": "8", "code_number": "11",
+	"code_type": "14", "code_function": "12",
 }
 
 // palette is the handful of colours a built-in theme is made from.
@@ -113,6 +122,8 @@ func (p palette) colors() map[string]string {
 		"tab_active": p.bgSel, "tab": p.faint, "tab_beside": p.fg,
 		"bar": p.bgAlt, "bar_text": p.fg, "saved": p.green, "unsaved": p.yellow,
 		"message": p.green, "error": p.red, "border": p.blue, "popup_selected": p.bgSel,
+		"code_keyword": p.purple, "code_string": p.green, "code_comment": p.faint, "code_number": p.orange,
+		"code_type": p.yellow, "code_function": p.blue, "code_operator": p.cyan,
 	}
 }
 

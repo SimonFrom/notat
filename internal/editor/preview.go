@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/SimonFrom/notat/internal/highlight"
 	"github.com/SimonFrom/notat/internal/theme"
 )
 
@@ -33,6 +34,7 @@ var (
 	selectionBG      string // "" shows the selection reversed
 	faintStyle       Style
 	doneTaskStyle    Style
+	codeFG           [highlight.Operator + 1]string // colour per kind of code
 )
 
 func init() {
@@ -63,6 +65,13 @@ func SetTheme(t theme.Theme) {
 	}
 	doneTaskStyle = faintStyle
 	doneTaskStyle.Strike = true
+	for k, role := range map[highlight.Kind]string{
+		highlight.Keyword: "code_keyword", highlight.String: "code_string", highlight.Comment: "code_comment",
+		highlight.Number: "code_number", highlight.Type: "code_type", highlight.Function: "code_function",
+		highlight.Operator: "code_operator",
+	} {
+		codeFG[k] = c(role)
+	}
 	lineNumberStyle = Style{FG: c("line_number")}
 	curLineNumberStyle = Style{FG: c("cursor_line")}
 	clear(styleCache)
@@ -88,12 +97,15 @@ const (
 	kindFrontmatter          // YAML properties at the top of the note
 )
 
-// lineKinds works out the block kind of every line. It is cached until the
+// lineKinds works out the block kind of every line, and the syntax
+// colours of code blocks in known languages. Both are cached until the
 // text changes.
 func (e *Editor) lineKinds() []lineKind {
 	if e.kinds != nil {
 		return e.kinds
 	}
+	e.codeWin = nil // the text changed
+	e.blocks = nil
 	kinds := make([]lineKind, len(e.lines))
 	start := 0
 	if len(e.lines) > 1 && string(e.lines[0]) == "---" {
@@ -123,6 +135,7 @@ func (e *Editor) lineKinds() []lineKind {
 		}
 	}
 	e.kinds = kinds
+	e.blocks = e.findCodeBlocks(start)
 	return kinds
 }
 

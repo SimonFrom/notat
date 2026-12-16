@@ -30,8 +30,10 @@ type Editor struct {
 	focused       bool
 	kinds         []lineKind // cached block kind per line; nil after an edit
 	hist          history
-	extra         []Pos // more cursors, each on its own line (multicursor.go)
-	multiCol      int   // column the first cursor was at when more were added
+	extra         []Pos       // more cursors, each on its own line (multicursor.go)
+	multiCol      int         // column the first cursor was at when more were added
+	blocks        []codeBlock // fenced code blocks, found with kinds (code.go)
+	codeWin       *codeWindow // syntax colours of the code lines drawn last
 
 	// Placeholder is shown, faint, when the text is empty.
 	Placeholder string

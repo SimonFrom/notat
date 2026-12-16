@@ -48,6 +48,9 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 	out := make([]string, 0, e.height)
 	for l, r := e.top.line, e.top.row; l < len(e.lines) && len(out) < e.height; l, r = l+1, 0 {
 		rows := e.rows(l)
+		if kinds[l] == kindCode {
+			e.colorCode(l, rows)
+		}
 		var fill *Style
 		if kinds[l] == kindCode || kinds[l] == kindFence {
 			st := blockStyle(kinds[l])
