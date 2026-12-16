@@ -3,6 +3,7 @@ package collection
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +249,41 @@ func TestCreateNoteAt(t *testing.T) {
 		if _, err := CreateNoteAt(root, bad); err == nil {
 			t.Errorf("CreateNoteAt(%q) should fail", bad)
 		}
+	}
+}
+
+func TestNaturalOrder(t *testing.T) {
+	names := []string{"Step 10 - b", "step 2 - a", "Step 1", "Step 9", "Week 10", "Week 9", "a", "B", "Step 02", "x100", "x20y", "x20"}
+	slices.SortFunc(names, func(a, b string) int {
+		switch {
+		case NaturalLess(a, b):
+			return -1
+		case NaturalLess(b, a):
+			return 1
+		}
+		return 0
+	})
+	want := []string{"a", "B", "Step 1", "Step 02", "step 2 - a", "Step 9", "Step 10 - b", "Week 9", "Week 10", "x20", "x20y", "x100"}
+	if !slices.Equal(names, want) {
+		t.Errorf("order = %q\nwant    %q", names, want)
+	}
+}
+
+func TestTreeIsInNaturalOrder(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"Step 10.md", "Step 2.md", "Step 1.md"} {
+		os.WriteFile(filepath.Join(dir, n), nil, 0o644)
+	}
+	os.Mkdir(filepath.Join(dir, "Z folder"), 0o755)
+	tree, err := ReadTree(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range tree.Children {
+		got = append(got, c.Name)
+	}
+	if want := []string{"Z folder", "Step 1.md", "Step 2.md", "Step 10.md"}; !slices.Equal(got, want) {
+		t.Errorf("tree = %q, want %q", got, want)
 	}
 }

@@ -53,7 +53,45 @@ func readChildren(dir *Node) error {
 		if a.IsDir != b.IsDir {
 			return a.IsDir
 		}
-		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		return NaturalLess(a.Name, b.Name)
 	})
 	return nil
 }
+
+// NaturalLess orders names like Obsidian and file managers do: not case
+// sensitive, and numbers by value, so "Step 2" comes before "Step 10".
+// Names that only differ in case or leading zeros are ordered as text.
+func NaturalLess(a, b string) bool {
+	la, lb := strings.ToLower(a), strings.ToLower(b)
+	i, j := 0, 0
+	for i < len(la) && j < len(lb) {
+		if isDigit(la[i]) && isDigit(lb[j]) {
+			si, sj := i, j
+			for i < len(la) && isDigit(la[i]) {
+				i++
+			}
+			for j < len(lb) && isDigit(lb[j]) {
+				j++
+			}
+			na, nb := strings.TrimLeft(la[si:i], "0"), strings.TrimLeft(lb[sj:j], "0")
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			continue
+		}
+		if la[i] != lb[j] {
+			return la[i] < lb[j]
+		}
+		i++
+		j++
+	}
+	if len(la)-i != len(lb)-j {
+		return len(la)-i < len(lb)-j
+	}
+	return a < b
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
