@@ -72,6 +72,10 @@ func SetTheme(t theme.Theme) {
 	} {
 		codeFG[k] = c(role)
 	}
+	sectionStyles = make([]Style, len(theme.Sections)+1)
+	for i, s := range theme.Sections {
+		sectionStyles[i+1] = Style{FG: c("section_" + s + "_text"), BG: c("section_" + s)}
+	}
 	lineNumberStyle = Style{FG: c("line_number")}
 	curLineNumberStyle = Style{FG: c("cursor_line")}
 	clear(styleCache)
@@ -91,15 +95,17 @@ func selected(st Style) Style {
 type lineKind int
 
 const (
-	kindText        lineKind = iota
-	kindFence                // ``` line that opens or closes a code block
-	kindCode                 // line inside a code block
-	kindFrontmatter          // YAML properties at the top of the note
+	kindText         lineKind = iota
+	kindFence                 // ``` line that opens or closes a code block
+	kindCode                  // line inside a code block
+	kindFrontmatter           // YAML properties at the top of the note
+	kindSectionFence          // ```colour line that opens or closes a coloured section
+	kindSection               // line inside a coloured section
 )
 
-// lineKinds works out the block kind of every line, and the syntax
-// colours of code blocks in known languages. Both are cached until the
-// text changes.
+// lineKinds works out the block kind of every line, the colour of
+// coloured sections, and the syntax colours of code blocks in known
+// languages. They are cached until the text changes.
 func (e *Editor) lineKinds() []lineKind {
 	if e.kinds != nil {
 		return e.kinds
@@ -107,6 +113,7 @@ func (e *Editor) lineKinds() []lineKind {
 	e.codeWin = nil // the text changed
 	e.blocks = nil
 	kinds := make([]lineKind, len(e.lines))
+	e.sections = make([]section, len(e.lines))
 	start := 0
 	if len(e.lines) > 1 && string(e.lines[0]) == "---" {
 		for i := 1; i < len(e.lines); i++ {
@@ -121,17 +128,29 @@ func (e *Editor) lineKinds() []lineKind {
 	}
 	inCode := false
 	var fence string
+	var sec section
 	for i := start; i < len(e.lines); i++ {
 		trimmed := strings.TrimLeft(string(e.lines[i]), " ")
 		switch {
 		case !inCode && (strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")):
 			inCode, fence = true, trimmed[:3]
+			sec = sectionOf(strings.TrimLeft(trimmed, "`~"))
 			kinds[i] = kindFence
 		case inCode && strings.HasPrefix(trimmed, fence):
 			inCode = false
 			kinds[i] = kindFence
 		case inCode:
 			kinds[i] = kindCode
+		default:
+			continue
+		}
+		if sec > 0 {
+			e.sections[i] = sec
+			if kinds[i] == kindFence {
+				kinds[i] = kindSectionFence
+			} else {
+				kinds[i] = kindSection
+			}
 		}
 	}
 	e.kinds = kinds
@@ -147,7 +166,7 @@ func blockStyle(kind lineKind) Style {
 	case kindFrontmatter:
 		return faintStyle
 	}
-	return Style{}
+	return Style{} // sections are tinted by the editor, which knows their colour
 }
 
 // rawCells shows a line as it is typed, one cell per character.
@@ -165,6 +184,8 @@ func previewLine(line []rune, kind lineKind, width int) []cell {
 	switch kind {
 	case kindCode, kindFrontmatter:
 		return rawCells(line, kind)
+	case kindSectionFence:
+		return sectionTitle(line)
 	case kindFence:
 		// Hide the ``` and show the language name, if any.
 		lang := strings.TrimLeft(string(line), " `~")

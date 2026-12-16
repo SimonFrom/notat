@@ -91,3 +91,36 @@ func TestTemplateLoads(t *testing.T) {
 		t.Errorf("uncommented template: %v", errs)
 	}
 }
+
+func TestSectionsAreReadable(t *testing.T) {
+	for _, n := range Names(t.TempDir()) {
+		th, _ := Load("", n)
+		bgTheme := th.Color("background")
+		for _, s := range Sections {
+			bg, fg := th.Color("section_"+s), th.Color("section_"+s+"_text")
+			if bg == "" || fg == "" {
+				t.Errorf("%s: %s section has no colours", n, s)
+				continue
+			}
+			if !strings.HasPrefix(bg, "#") {
+				continue // terminal colours: picked by hand
+			}
+			if c := contrast(bg, fg); c < minContrast {
+				t.Errorf("%s: %s text contrast %.1f", n, s, c)
+			}
+			if bg == bgTheme || bg == th.Color("code") {
+				t.Errorf("%s: %s section looks like the background or code", n, s)
+			}
+		}
+	}
+}
+
+func TestOwnThemeSections(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "mine.toml"), []byte("base = \"nord\"\nsection_blue = \"#0000ff\"\n"), 0o644)
+	th, errs := Load(dir, "mine")
+	nord, _ := Load("", "nord")
+	if len(errs) > 0 || th.Color("section_blue") != "#0000ff" || th.Color("section_red") != nord.Color("section_red") {
+		t.Errorf("own section colours: %v %q", errs, th.Color("section_red"))
+	}
+}

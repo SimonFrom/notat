@@ -32,6 +32,7 @@ type Editor struct {
 	hist          history
 	extra         []Pos       // more cursors, each on its own line (multicursor.go)
 	multiCol      int         // column the first cursor was at when more were added
+	sections      []section   // colour of each line in a coloured section, found with kinds
 	blocks        []codeBlock // fenced code blocks, found with kinds (code.go)
 	codeWin       *codeWindow // syntax colours of the code lines drawn last
 

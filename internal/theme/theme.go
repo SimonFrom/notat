@@ -46,6 +46,14 @@ var Roles = []Role{
 	{"code_type", "types and class names in code blocks"},
 	{"code_function", "function names in code blocks"},
 	{"code_operator", "operators in code blocks"},
+	{"section_black", "background of ```black sections"},
+	{"section_black_text", "text of ```black sections"},
+	{"section_grey", "background of ```grey sections"},
+	{"section_grey_text", "text of ```grey sections"},
+	{"section_blue", "background of ```blue sections"},
+	{"section_blue_text", "text of ```blue sections"},
+	{"section_red", "background of ```red sections"},
+	{"section_red_text", "text of ```red sections"},
 	{"quote", "the bar in front of quotes"},
 	{"list_marker", "bullets, numbers and task boxes"},
 	{"link", "markdown links"},
@@ -103,6 +111,12 @@ var terminal = map[string]string{
 	"code_type": "14", "code_function": "12",
 }
 
+func init() {
+	for k, v := range terminalSections {
+		terminal[k] = v
+	}
+}
+
 // palette is the handful of colours a built-in theme is made from.
 type palette struct {
 	bg, bgAlt, bgSel, fg, faint                    string
@@ -110,7 +124,7 @@ type palette struct {
 }
 
 func (p palette) colors() map[string]string {
-	return map[string]string{
+	colors := map[string]string{
 		"text": p.fg, "background": p.bg, "faint": p.faint, "separator": p.bgSel,
 		"heading1": p.purple, "heading2": p.blue, "heading3": p.cyan,
 		"heading4": p.green, "heading5": p.yellow, "heading6": p.red,
@@ -125,6 +139,10 @@ func (p palette) colors() map[string]string {
 		"code_keyword": p.purple, "code_string": p.green, "code_comment": p.faint, "code_number": p.orange,
 		"code_type": p.yellow, "code_function": p.blue, "code_operator": p.cyan,
 	}
+	for k, v := range p.sections() {
+		colors[k] = v
+	}
+	return colors
 }
 
 var builtin = map[string]map[string]string{

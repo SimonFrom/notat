@@ -32,6 +32,8 @@ var mdItems = []mdItem{
 	{"Inline code", "`code`", "monospace backtick `"},
 	{"Code block", "```rust\nlet n = 42; // answer\n```", "fence monospace backtick ``` syntax highlighting colours"},
 	{"Code languages", "After ```: cs, csharp, c#,\nrs, rust, ts, typescript, tsx", "syntax highlighting colours c# csharp rust typescript tsx language"},
+	{"Coloured section", "```blue Title\nSome **text**\n```", "callout box block colour color background title ``` black grey gray blue red"},
+	{"Section colours", "After ```: black, grey,\nblue, red", "coloured section callout box colour color background gray"},
 	{"Bullet list", "- item", "unordered list - * +"},
 	{"Numbered list", "1. first", "ordered list number 1."},
 	{"Task", "- [ ] todo", "checkbox todo [ ]"},

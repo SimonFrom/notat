@@ -24,7 +24,7 @@ func (e *Editor) Newline() {
 // nextListMarker returns the marker a new item after line i starts with,
 // and the length of line i's own marker. n is 0 if line i is no list item.
 func (e *Editor) nextListMarker(i int) (marker string, n int) {
-	if e.lineKinds()[i] != kindText {
+	if !isText(e.lineKinds()[i]) {
 		return "", 0
 	}
 	line := e.lines[i]

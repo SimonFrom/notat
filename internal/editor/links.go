@@ -8,7 +8,7 @@ import (
 
 // LinkAtCursor returns the link the cursor is on or just after.
 func (e *Editor) LinkAtCursor() (links.Link, bool) {
-	if e.lineKinds()[e.cur.Line] != kindText {
+	if !isText(e.lineKinds()[e.cur.Line]) {
 		return links.Link{}, false
 	}
 	return links.At(string(e.lines[e.cur.Line]), e.cur.Col)
@@ -20,7 +20,7 @@ func (e *Editor) FindHeading(name string) (Pos, bool) {
 	want := normalizeHeading(name)
 	kinds := e.lineKinds()
 	for i, line := range e.lines {
-		if level := headingLevel(line); level > 0 && kinds[i] == kindText &&
+		if level := headingLevel(line); level > 0 && isText(kinds[i]) &&
 			normalizeHeading(string(line[level+1:])) == want {
 			return Pos{Line: i}, true
 		}
@@ -57,7 +57,7 @@ func (e *Editor) markMissing(i int, cells []cell) []cell {
 // LinkQuery returns what is typed after an unclosed [[ before the cursor,
 // and where it starts, while a wikilink is being typed.
 func (e *Editor) LinkQuery() (query string, start Pos, ok bool) {
-	if e.HasSelection() || e.lineKinds()[e.cur.Line] != kindText {
+	if e.HasSelection() || !isText(e.lineKinds()[e.cur.Line]) {
 		return "", Pos{}, false
 	}
 	before := string(e.lines[e.cur.Line][:e.cur.Col])

@@ -45,12 +45,19 @@ func (e *Editor) rawLine(i int) bool {
 // cells returns how line i is drawn: raw or as live preview.
 func (e *Editor) cells(i int) []cell {
 	kind := e.lineKinds()[i]
-	if e.rawLine(i) {
-		return rawCells(e.lines[i], kind)
+	raw := e.rawLine(i)
+	var cells []cell
+	if raw {
+		cells = rawCells(e.lines[i], kind)
+	} else {
+		cells = previewLine(e.lines[i], kind, e.textWidth())
+		if isText(kind) {
+			cells = e.markMissing(i, cells)
+		}
 	}
-	cells := previewLine(e.lines[i], kind, e.textWidth())
-	if kind == kindText {
-		cells = e.markMissing(i, cells)
+	if sec := e.sections[i]; sec > 0 {
+		// The fences stay faint while they are shown as typed.
+		cells = tint(cells, sec, raw && kind == kindSectionFence)
 	}
 	return cells
 }

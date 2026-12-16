@@ -56,6 +56,9 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 			st := blockStyle(kinds[l])
 			fill = &st
 		}
+		if sec := e.sections[l]; sec > 0 {
+			fill = &sectionStyles[sec]
+		}
 		for ; r < len(rows) && len(out) < e.height; r++ {
 			// A selected line break shows as one selected space.
 			lastRow := r == len(rows)-1
