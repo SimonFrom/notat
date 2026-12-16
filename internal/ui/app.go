@@ -86,13 +86,20 @@ type Model struct {
 	recent   []string  // notes opened this session, newest first
 	message  string    // one-line feedback, cleared on the next key
 	isError  bool
+
+	// Changes from outside notat (watch.go).
+	checking     bool              // a background check is running
+	diskSeq      int               // counts notat's own writes; older checks are dropped
+	diskStamp    string            // what the last check saw, to spot changes
+	keptOutside  map[string]string // per note: the outside version the user chose not to load
+	outsideQueue []string          // notes to ask about, changed outside with unsaved edits
 }
 
 // New returns the root model. It opens the notes folder from the config at
 // configPath, or asks for one if there is none yet.
 func New(configPath string) Model {
 	m := Model{configPath: configPath, tree: newFileTree(), editor: newEditor(),
-		index: links.NewIndex(nil), backlinks: -1}
+		index: links.NewIndex(nil), backlinks: -1, keptOutside: map[string]string{}}
 
 	m.setupInput = textinput.New()
 	m.setupInput.Prompt = "> "
@@ -152,11 +159,12 @@ func newEditor() *editor.Editor {
 }
 
 func (m Model) Init() tea.Cmd {
-	return m.initCmd
+	return tea.Batch(m.initCmd, tickWatch())
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	m.askOutside()
 	m.layout()
 	return m, cmd
 }
@@ -178,6 +186,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case gitDone:
 		return m.gitFinished(msg)
+	case watchTick:
+		return tea.Batch(m.startCheck(), tickWatch())
+	case tea.FocusMsg:
+		return m.startCheck()
+	case diskState:
+		return m.diskChanged(msg)
 	case tea.KeyPressMsg:
 		m.message = ""
 		if m.screen == screenSetup {
@@ -272,6 +286,7 @@ func (m *Model) openCollection(root string) tea.Cmd {
 	m.root = root
 	m.screen = screenMain
 	m.focus = focusTree
+	m.diskStamp, m.outsideQueue, m.keptOutside = "", nil, map[string]string{}
 	m.reloadTree("")
 	return tea.Batch(m.restoreSession(root), m.gitPull(true))
 }
@@ -510,6 +525,7 @@ func (m *Model) loadNote(path string, place func(*Model)) tea.Cmd {
 
 func (m *Model) save() error {
 	content := m.editor.Text()
+	m.diskSeq++
 	if err := collection.SaveNote(m.openPath, content); err != nil {
 		return err
 	}
@@ -559,6 +575,7 @@ func (m *Model) setFocus(f focus) tea.Cmd {
 
 // reloadTree rereads the notes folder and selects path if given.
 func (m *Model) reloadTree(path string) {
+	m.diskSeq++
 	root, err := collection.ReadTree(m.root)
 	if err != nil {
 		m.fail(err)
@@ -646,6 +663,7 @@ func (m Model) View() tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	v.ReportFocus = true // checks for outside changes on focus (watch.go)
 	v.Cursor = cursor
 	v.BackgroundColor, v.ForegroundColor = styles.background, styles.text
 	return v

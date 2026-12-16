@@ -60,7 +60,7 @@ func twoCollections(t *testing.T) (cfgPath, first, second string) {
 func TestSplashChoosesCollection(t *testing.T) {
 	cfgPath, first, second := twoCollections(t)
 	m := New(cfgPath)
-	if m.screen != screenSplash || m.Init() != nil {
+	if m.screen != screenSplash || m.initCmd != nil || m.root != "" {
 		t.Fatal("several collections should show the splash, without opening one yet")
 	}
 	if strings.Join(m.splash.folders, ",") != first+","+second {

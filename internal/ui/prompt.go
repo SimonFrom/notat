@@ -17,6 +17,8 @@ type prompt struct {
 
 	onYes func(m *Model) tea.Cmd
 	onNo  func(m *Model) tea.Cmd // nil: "n" cancels
+
+	onCancel func(m *Model) tea.Cmd // run on Esc, if set
 }
 
 // askName shows a text field prefilled with value and calls onInput with the
@@ -36,6 +38,9 @@ func (m *Model) updatePrompt(msg tea.KeyPressMsg) tea.Cmd {
 	key := msg.String()
 	if key == "esc" {
 		m.prompt = nil
+		if p.onCancel != nil {
+			return p.onCancel(m)
+		}
 		return nil
 	}
 	if p.hasInput {
