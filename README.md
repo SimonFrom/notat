@@ -68,7 +68,8 @@ To update, install the new version the same way. To remove notat, delete the bin
 notat
 ```
 
-On the first start, notat asks where your notes should live. Type a new folder, or an existing one such as an Obsidian vault. notat remembers it.
+On the first start, notat asks where your notes should live. Type a new folder, or an existing one such as an Obsidian vault. notat remembers it. Don't use the notat folder!
+If you later choose to remove notat, your notes would be removed also, so use a seperate folder.
 
 A folder of notes is called a **collection**. You can have as many as you like. With more than one, notat starts on a screen where you pick one, or make a new one.
 
@@ -114,7 +115,7 @@ Press **F1** at any time to see every key. **F2** shows a markdown cheatsheet, a
 - A collection that is a git repository is pulled when it opens.
 - One key stages, commits and pushes everything.
 
-## Coloured sections
+## Sections with colour background
 
 Write a block like a code block, with a colour after the opening fence and an optional title:
 
@@ -200,7 +201,7 @@ Hidden folders such as `.obsidian` and `.git` are left alone, and so are files t
 
 ## Good to know
 
-- Developed and tested on Linux. Other systems are untested for now.
+- Developed and tested on Linux with Alacritty. Other systems are untested for now.
 - Some terminals keep certain keys for themselves. Alacritty, GNOME Terminal and Konsole use `Ctrl+Shift+F` for their own search, which is why notat searches with `Ctrl+F`.
 - Copying uses `wl-copy`, `xclip` or `xsel` when one is installed, and asks the terminal to copy otherwise.
 - Git is optional. notat calls the `git` you already have, and leaves merge conflicts for you to solve outside notat.
