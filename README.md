@@ -1,3 +1,4 @@
+<img width="839" height="976" alt="screenshot_20261218_081820-region" src="https://github.com/user-attachments/assets/cb3ab65e-869d-4959-9e06-5cbe16c81921" />
 ```
  __   __     ______     ______   ______     ______
 /\ "-.\ \   /\  __ \   /\__  _\ /\  __ \   /\__  _\
@@ -152,6 +153,9 @@ The most used keys. F1 in notat lists all of them and can be searched.
 | `F1` `F2` `F3` | Keys, markdown cheatsheet, themes |
 
 In the file tree: `f` new note, `F` new folder, `r` rename, `d` move to the trash.
+
+<img width="839" height="976" alt="screenshot_20261218_081820-region" src="https://github.com/user-attachments/assets/b4a11d73-6e1a-4354-b223-a903efe82b60" />
+
 
 ## Configuration
 
