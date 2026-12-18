@@ -17,6 +17,25 @@ notat edits plain markdown files in a folder you choose. It opens existing Obsid
 
 ## Install
 
+### With Go
+
+You need [Go](https://go.dev/dl/) 1.27 or newer.
+
+```sh
+go install github.com/SimonFrom/notat@latest
+```
+
+This puts `notat` in `~/go/bin`; add that to your `PATH` the same way if needed.
+
+### From source
+
+```sh
+git clone https://github.com/SimonFrom/notat.git
+cd notat
+go install .
+```
+
+
 ### Download a release
 
 notat is a single binary with nothing else to install. Download it from the [releases page](https://github.com/SimonFrom/notat/releases): `notat_<version>_linux_amd64.tar.gz` for most PCs, or `_arm64` for ARM machines such as a Raspberry Pi.
@@ -40,23 +59,6 @@ fish_add_path ~/.local/bin
 
 `checksums.txt` on the release page lets you check the download: `sha256sum -c checksums.txt --ignore-missing`.
 
-### With Go
-
-You need [Go](https://go.dev/dl/) 1.27 or newer.
-
-```sh
-go install github.com/SimonFrom/notat@latest
-```
-
-This puts `notat` in `~/go/bin`; add that to your `PATH` the same way if needed.
-
-### From source
-
-```sh
-git clone https://github.com/SimonFrom/notat.git
-cd notat
-go install .
-```
 
 ### Updating and removing
 
