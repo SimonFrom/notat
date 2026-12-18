@@ -1,4 +1,3 @@
-<img width="839" height="976" alt="screenshot_20261218_081820-region" src="https://github.com/user-attachments/assets/cb3ab65e-869d-4959-9e06-5cbe16c81921" />
 ```
  __   __     ______     ______   ______     ______
 /\ "-.\ \   /\  __ \   /\__  _\ /\  __ \   /\__  _\
