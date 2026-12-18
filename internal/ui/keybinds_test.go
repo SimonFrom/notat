@@ -7,30 +7,6 @@ import (
 	"testing"
 )
 
-// withConfig starts notat with a config.toml containing text, plus a notes
-// folder holding one note.
-func withConfig(t *testing.T, text string) (Model, string) {
-	t.Helper()
-	_, cfgPath, tmp := newTestModel(t)
-	root := filepath.Join(tmp, "notes")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "n.md"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	full := "base_folder = \"" + root + "\"\n" + text
-	if err := os.WriteFile(cfgPath, []byte(full), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	m := New(cfgPath)
-	m.width, m.height = 100, 30
-	return m, root
-}
-
 func TestHelpModal(t *testing.T) {
 	m, _ := setUp(t)
 	if !strings.Contains(m.View().Content, "F1  Keybinds") {
@@ -147,36 +123,5 @@ func TestSwitchingFolderKeepsKeybinds(t *testing.T) {
 	data, _ := os.ReadFile(m.configPath)
 	if !strings.Contains(string(data), "# my comment") || !strings.Contains(string(data), `save = "ctrl+w"`) {
 		t.Errorf("config lost the user's text:\n%s", data)
-	}
-}
-
-func TestWordAndJumpKeys(t *testing.T) {
-	m, _ := setUp(t)
-	m, _ = press(t, m, "f", "n", "enter", "one two three")
-	m, _ = press(t, m, "ctrl+backspace")
-	if got := m.editor.Text(); got != "one two " {
-		t.Fatalf("ctrl+backspace: %q", got)
-	}
-	m, _ = press(t, m, "ctrl+left")
-	if c := m.editor.Cursor(); c.Col != 4 {
-		t.Errorf("ctrl+left: col %d", c.Col)
-	}
-	m, _ = press(t, m, "ctrl+shift+left")
-	if got := m.editor.SelectedText(); got != "one " {
-		t.Errorf("ctrl+shift+left selected %q", got)
-	}
-	m, _ = press(t, m, "ctrl+right")
-	if c := m.editor.Cursor(); c.Col != 3 || m.editor.HasSelection() {
-		t.Errorf("ctrl+right: col %d", c.Col)
-	}
-
-	m.editor.SetText(strings.Repeat("x\n", 25))
-	m, _ = press(t, m, "ctrl+down")
-	if c := m.editor.Cursor(); c.Line != 10 {
-		t.Errorf("ctrl+down: line %d", c.Line)
-	}
-	m, _ = press(t, m, "ctrl+up")
-	if c := m.editor.Cursor(); c.Line != 0 {
-		t.Errorf("ctrl+up: line %d", c.Line)
 	}
 }

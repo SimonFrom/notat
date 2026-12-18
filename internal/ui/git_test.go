@@ -53,13 +53,6 @@ func gitRepos(t *testing.T) (tmp, other, notes string) {
 	return tmp, other, notes
 }
 
-func writeFile(t *testing.T, path, text string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // startIn starts notat with notes as the notes folder and runs Init.
 func startIn(t *testing.T, tmp, notes string) Model {
 	t.Helper()
@@ -166,19 +159,6 @@ func TestNotARepo(t *testing.T) {
 	m = typeIn(t, m, "alt+p")
 	if m.message != "This folder isn't a git repo" {
 		t.Errorf("message = %q", m.message)
-	}
-}
-
-func TestDocStartEndKeys(t *testing.T) {
-	m, root := notesFolder(t, map[string]string{"a.md": "one\ntwo\nthree"})
-	m = settle(t, m, m.openNote(filepath.Join(root, "a.md")))
-	m = typeIn(t, m, "ctrl+alt+down")
-	if m.editor.Cursor().Line != 2 {
-		t.Errorf("ctrl+alt+down: %v", m.editor.Cursor())
-	}
-	m = typeIn(t, m, "ctrl+alt+shift+up")
-	if m.editor.Cursor().Line != 0 || m.editor.SelectedText() != "one\ntwo\nthree" {
-		t.Errorf("ctrl+alt+shift+up: %v %q", m.editor.Cursor(), m.editor.SelectedText())
 	}
 }
 

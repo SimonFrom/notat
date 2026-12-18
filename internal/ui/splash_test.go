@@ -1,12 +1,9 @@
 package ui
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/SimonFrom/notat/internal/config"
 )
@@ -34,27 +31,6 @@ func TestLogoHiddenWhenTooSmall(t *testing.T) {
 	if content := next.(Model).View().Content; strings.Contains(content, logoLine) || !strings.Contains(content, "No note open") {
 		t.Error("a small window shows only the hint")
 	}
-}
-
-// twoCollections saves a config with two existing folders and a missing one.
-func twoCollections(t *testing.T) (cfgPath, first, second string) {
-	t.Helper()
-	tmp := t.TempDir()
-	first, second = filepath.Join(tmp, "work"), filepath.Join(tmp, "home")
-	for _, f := range []string{first, second} {
-		if err := os.MkdirAll(f, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cfgPath = filepath.Join(tmp, "config", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	cfg := config.Config{BaseFolder: first, RecentFolders: []string{first, filepath.Join(tmp, "gone"), second}}
-	if err := config.Save(cfgPath, cfg); err != nil {
-		t.Fatal(err)
-	}
-	return cfgPath, first, second
 }
 
 func TestSplashChoosesCollection(t *testing.T) {
@@ -97,37 +73,26 @@ func TestSplashQuits(t *testing.T) {
 	}
 }
 
-func TestMultiCursorKeys(t *testing.T) {
-	m, _ := setUp(t)
-	m, _ = press(t, m, "f", "list", "enter", "one", "enter", "two", "enter", "three")
-	m, _ = press(t, m, "ctrl+alt+up", "alt+shift+down", "alt+shift+down")
-	if m.editor.Cursors() != 3 {
-		t.Fatalf("cursors = %d", m.editor.Cursors())
+func TestSplashNewCollection(t *testing.T) {
+	cfgPath, first, _ := twoCollections(t)
+	m := New(cfgPath)
+	m.width, m.height = 100, 30
+	m, _ = press(t, m, "down", "down")
+	if !strings.Contains(m.View().Content, "+ New collection") || m.splash.cursor != 2 {
+		t.Fatalf("cursor %d should be on + New collection", m.splash.cursor)
 	}
-	if !strings.Contains(m.statusBar(), "3 cursors") {
-		t.Errorf("status bar: %q", m.statusBar())
+	m, _ = press(t, m, "enter", "esc")
+	if m.splash.naming {
+		t.Error("esc should go back to the list")
 	}
-	m, _ = press(t, m, "- ", "end", "!")
-	if got := m.editor.Text(); got != "- one!\n- two!\n- three!" {
-		t.Fatalf("text = %q", got)
+	fresh := filepath.Join(filepath.Dir(first), "fresh")
+	m, _ = press(t, m, "enter")
+	m.splash.input.SetValue(fresh)
+	m, _ = press(t, m, "enter")
+	if m.screen != screenMain || m.root != fresh || !dirExists(fresh) {
+		t.Fatalf("root = %q, message %q", m.root, m.message)
 	}
-	m, _ = press(t, m, "alt+shift+down")
-	if m.message != "No line below" {
-		t.Errorf("message = %q", m.message)
-	}
-	m, _ = press(t, m, "esc")
-	if m.editor.MultiCursor() || strings.Contains(m.statusBar(), "cursors") {
-		t.Error("esc should go back to one cursor")
-	}
-	// Each multi-line edit is one undo step; moving (End) started a new one.
-	m, _ = press(t, m, "ctrl+z")
-	if got := m.editor.Text(); got != "- one\n- two\n- three" {
-		t.Errorf("first undo: %q", got)
-	}
-	m, _ = press(t, m, "ctrl+z")
-	if got := m.editor.Text(); got != "one\ntwo\nthree" {
-		t.Errorf("second undo: %q", got)
+	if cfg, _ := config.Load(cfgPath); cfg.BaseFolder != fresh || len(cfg.RecentFolders) != 4 {
+		t.Errorf("config = %+v", cfg)
 	}
 }
-
-func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, Height: h} }

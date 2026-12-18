@@ -126,18 +126,24 @@ func (e *Editor) lineKinds() []lineKind {
 			}
 		}
 	}
-	inCode := false
-	var fence string
+	open := -1 // first fence line of the block we're in
+	var fence, lang string
 	var sec section
 	for i := start; i < len(e.lines); i++ {
 		trimmed := strings.TrimLeft(string(e.lines[i]), " ")
+		inCode := open >= 0
 		switch {
 		case !inCode && (strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")):
-			inCode, fence = true, trimmed[:3]
-			sec = sectionOf(strings.TrimLeft(trimmed, "`~"))
+			open, fence, lang = i, trimmed[:3], ""
+			info := strings.TrimLeft(trimmed, "`~")
+			if f := strings.Fields(info); len(f) > 0 {
+				lang = f[0]
+			}
+			sec = sectionOf(info)
 			kinds[i] = kindFence
 		case inCode && strings.HasPrefix(trimmed, fence):
-			inCode = false
+			e.blocks = append(e.blocks, codeBlock{lang, open + 1, i - 1})
+			open = -1
 			kinds[i] = kindFence
 		case inCode:
 			kinds[i] = kindCode
@@ -153,8 +159,10 @@ func (e *Editor) lineKinds() []lineKind {
 			}
 		}
 	}
+	if open >= 0 { // a block that is never closed runs to the end
+		e.blocks = append(e.blocks, codeBlock{lang, open + 1, len(e.lines) - 1})
+	}
 	e.kinds = kinds
-	e.blocks = e.findCodeBlocks(start)
 	return kinds
 }
 

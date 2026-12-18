@@ -28,31 +28,6 @@ type codeWindow struct {
 	kinds    [][]highlight.Kind
 }
 
-// findCodeBlocks finds the fenced code blocks after the front matter, as
-// lineKinds does. A block that is never closed runs to the end.
-func (e *Editor) findCodeBlocks(start int) []codeBlock {
-	var blocks []codeBlock
-	var fence, lang string
-	open := -1
-	for i := start; i < len(e.lines); i++ {
-		trimmed := strings.TrimLeft(string(e.lines[i]), " ")
-		switch {
-		case open < 0 && (strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")):
-			open, fence, lang = i, trimmed[:3], ""
-			if f := strings.Fields(strings.TrimLeft(trimmed, "`~")); len(f) > 0 {
-				lang = f[0]
-			}
-		case open >= 0 && strings.HasPrefix(trimmed, fence):
-			blocks = append(blocks, codeBlock{lang, open + 1, i - 1})
-			open = -1
-		}
-	}
-	if open >= 0 {
-		blocks = append(blocks, codeBlock{lang, open + 1, len(e.lines) - 1})
-	}
-	return blocks
-}
-
 // codeKinds returns the syntax colours of line i, or nil if it isn't
 // code in a known language.
 func (e *Editor) codeKinds(i int) []highlight.Kind {

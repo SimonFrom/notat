@@ -3,54 +3,11 @@ package ui
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/SimonFrom/notat/internal/config"
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/session"
 )
-
-func TestAltUpDownMovesLines(t *testing.T) {
-	m, _ := setUp(t)
-	m, _ = press(t, m, "f", "n", "enter", "a", "enter", "b", "enter", "c")
-	m, _ = press(t, m, "alt+up", "alt+up")
-	if got := m.editor.Text(); got != "c\na\nb" {
-		t.Fatalf("text = %q", got)
-	}
-	m, _ = press(t, m, "shift+down", "alt+down") // "c" and "a" are selected
-	if got := m.editor.Text(); got != "b\nc\na" {
-		t.Errorf("selected lines: %q", got)
-	}
-	m, _ = press(t, m, "ctrl+z")
-	if got := m.editor.Text(); got != "c\na\nb" {
-		t.Errorf("undo: %q", got)
-	}
-}
-
-func TestSplashNewCollection(t *testing.T) {
-	cfgPath, first, _ := twoCollections(t)
-	m := New(cfgPath)
-	m.width, m.height = 100, 30
-	m, _ = press(t, m, "down", "down")
-	if !strings.Contains(m.View().Content, "+ New collection") || m.splash.cursor != 2 {
-		t.Fatalf("cursor %d should be on + New collection", m.splash.cursor)
-	}
-	m, _ = press(t, m, "enter", "esc")
-	if m.splash.naming {
-		t.Error("esc should go back to the list")
-	}
-	fresh := filepath.Join(filepath.Dir(first), "fresh")
-	m, _ = press(t, m, "enter")
-	m.splash.input.SetValue(fresh)
-	m, _ = press(t, m, "enter")
-	if m.screen != screenMain || m.root != fresh || !dirExists(fresh) {
-		t.Fatalf("root = %q, message %q", m.root, m.message)
-	}
-	if cfg, _ := config.Load(cfgPath); cfg.BaseFolder != fresh || len(cfg.RecentFolders) != 4 {
-		t.Errorf("config = %+v", cfg)
-	}
-}
 
 func dirExists(path string) bool {
 	info, err := os.Stat(path)

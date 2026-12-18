@@ -9,31 +9,6 @@ import (
 	"github.com/SimonFrom/notat/internal/config"
 )
 
-func TestUndoRedoKeys(t *testing.T) {
-	m, _ := setUp(t)
-	m, _ = press(t, m, "f", "n", "enter", "hello world")
-	m, _ = press(t, m, "ctrl+s")
-	m, _ = press(t, m, " again")
-	if !m.dirty() {
-		t.Fatal("should be unsaved after typing")
-	}
-	m, _ = press(t, m, "ctrl+z")
-	if got := m.editor.Text(); got != "hello world" {
-		t.Fatalf("after undo: %q", got)
-	}
-	if m.dirty() || !strings.Contains(m.statusBar(), "✓ Saved") {
-		t.Error("undoing back to the saved text should show Saved")
-	}
-	m, _ = press(t, m, "ctrl+y")
-	if got := m.editor.Text(); got != "hello world again" {
-		t.Errorf("after redo: %q", got)
-	}
-	m, _ = press(t, m, "ctrl+z", "ctrl+z", "ctrl+z", "ctrl+z")
-	if m.message != "Nothing to undo" {
-		t.Errorf("message = %q", m.message)
-	}
-}
-
 func TestSwitcherOpensNewFolder(t *testing.T) {
 	m, first := setUp(t)
 	second := filepath.Join(filepath.Dir(first), "second")

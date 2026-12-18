@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/links"
 )
 
@@ -177,8 +176,6 @@ func TestOpenNoteUnfoldsTree(t *testing.T) {
 		t.Errorf("tree selection = %v", n)
 	}
 }
-
-func editorPos(line, col int) editor.Pos { return editor.Pos{Line: line, Col: col} }
 
 func linkTo(target string) links.Link { return links.Link{Target: target, Wiki: true} }
 

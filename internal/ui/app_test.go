@@ -12,91 +12,6 @@ import (
 	"github.com/SimonFrom/notat/internal/config"
 )
 
-// press sends keys to the model. Plain text is typed one character at a
-// time; names like "enter" and "ctrl+s" are single key presses.
-func press(t *testing.T, m Model, keys ...string) (Model, tea.Cmd) {
-	t.Helper()
-	special := map[string]tea.KeyPressMsg{
-		"enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape},
-		"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown},
-		"left": {Code: tea.KeyLeft}, "right": {Code: tea.KeyRight},
-		"backspace": {Code: tea.KeyBackspace}, "tab": {Code: tea.KeyTab},
-		"delete": {Code: tea.KeyDelete}, "f1": {Code: tea.KeyF1}, "f2": {Code: tea.KeyF2}, "f3": {Code: tea.KeyF3},
-		"pgdown": {Code: tea.KeyPgDown},
-		"home":   {Code: tea.KeyHome}, "end": {Code: tea.KeyEnd},
-		"ctrl+left": {Code: tea.KeyLeft, Mod: tea.ModCtrl}, "ctrl+right": {Code: tea.KeyRight, Mod: tea.ModCtrl},
-		"ctrl+up": {Code: tea.KeyUp, Mod: tea.ModCtrl}, "ctrl+down": {Code: tea.KeyDown, Mod: tea.ModCtrl},
-		"ctrl+backspace":  {Code: tea.KeyBackspace, Mod: tea.ModCtrl},
-		"ctrl+shift+left": {Code: tea.KeyLeft, Mod: tea.ModCtrl | tea.ModShift},
-		"alt+left":        {Code: tea.KeyLeft, Mod: tea.ModAlt}, "alt+right": {Code: tea.KeyRight, Mod: tea.ModAlt},
-		"alt+shift+left":    {Code: tea.KeyLeft, Mod: tea.ModAlt | tea.ModShift},
-		"alt+up":            {Code: tea.KeyUp, Mod: tea.ModAlt},
-		"alt+down":          {Code: tea.KeyDown, Mod: tea.ModAlt},
-		"alt+shift+up":      {Code: tea.KeyUp, Mod: tea.ModAlt | tea.ModShift},
-		"shift+down":        {Code: tea.KeyDown, Mod: tea.ModShift},
-		"alt+shift+down":    {Code: tea.KeyDown, Mod: tea.ModAlt | tea.ModShift},
-		"alt+shift+right":   {Code: tea.KeyRight, Mod: tea.ModAlt | tea.ModShift},
-		"alt+P":             {Code: 'p', Mod: tea.ModAlt | tea.ModShift},
-		"alt+T":             {Code: 't', Mod: tea.ModAlt | tea.ModShift},
-		"alt+shift+enter":   {Code: tea.KeyEnter, Mod: tea.ModAlt | tea.ModShift},
-		"ctrl+alt+up":       {Code: tea.KeyUp, Mod: tea.ModCtrl | tea.ModAlt},
-		"ctrl+alt+down":     {Code: tea.KeyDown, Mod: tea.ModCtrl | tea.ModAlt},
-		"ctrl+alt+shift+up": {Code: tea.KeyUp, Mod: tea.ModCtrl | tea.ModAlt | tea.ModShift},
-	}
-	var cmd tea.Cmd
-	for _, k := range keys {
-		var msgs []tea.KeyPressMsg
-		switch {
-		case special[k].Code != 0:
-			msgs = append(msgs, special[k])
-		case k == "alt+enter":
-			msgs = append(msgs, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
-		case strings.HasPrefix(k, "alt+") && len(k) == 5:
-			msgs = append(msgs, tea.KeyPressMsg{Code: rune(k[4]), Mod: tea.ModAlt})
-		case strings.HasPrefix(k, "ctrl+"):
-			msgs = append(msgs, tea.KeyPressMsg{Code: rune(k[5]), Mod: tea.ModCtrl})
-		default:
-			for _, r := range k {
-				msgs = append(msgs, tea.KeyPressMsg{Code: r, Text: string(r)})
-			}
-		}
-		for _, msg := range msgs {
-			var next tea.Model
-			next, cmd = m.Update(msg)
-			m = next.(Model)
-		}
-	}
-	return m, cmd
-}
-
-func isQuit(cmd tea.Cmd) bool {
-	if cmd == nil {
-		return false
-	}
-	_, ok := cmd().(tea.QuitMsg)
-	return ok
-}
-
-func newTestModel(t *testing.T) (Model, string, string) {
-	t.Helper()
-	tmp := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
-	cfgPath := filepath.Join(tmp, "config", "notat", "config.toml")
-	m := New(cfgPath)
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	return next.(Model), cfgPath, tmp
-}
-
-// setUp gets past the folder prompt with a fresh notes folder.
-func setUp(t *testing.T) (Model, string) {
-	t.Helper()
-	m, _, tmp := newTestModel(t)
-	root := filepath.Join(tmp, "notes")
-	m.setupInput.SetValue(root)
-	m, _ = press(t, m, "enter")
-	return m, root
-}
-
 func TestFirstLaunchCreatesFolderAndRemembersIt(t *testing.T) {
 	m, cfgPath, tmp := newTestModel(t)
 	if m.screen != screenSetup {
@@ -381,5 +296,42 @@ func TestCursorShownOnlyInEditor(t *testing.T) {
 	c := m.View().Cursor
 	if c == nil || c.X != m.editorLeft()+4 || c.Y != 1 {
 		t.Errorf("cursor = %+v, want x=%d y=1", c, m.editorLeft()+4)
+	}
+}
+
+// The key hints moved from the bottom bar to the file tree in step 14.
+func TestKeyHintsInFileTree(t *testing.T) {
+	m, _ := setUp(t)
+	if bar := m.statusBar(); strings.Contains(bar, "Keybinds") {
+		t.Errorf("status bar = %q", bar)
+	}
+	view := m.View().Content
+	for _, want := range []string{"F1  Keybinds", "F2  Markdown cheatsheet", "F3  Themes"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("file tree is missing %q", want)
+		}
+	}
+	m, _ = press(t, m, "ctrl+b") // hide the tree
+	if strings.Contains(m.View().Content, "Keybinds") {
+		t.Error("with the tree hidden, the hints are hidden too")
+	}
+	m, _ = press(t, m, "ctrl+b") // show it again
+	if !strings.Contains(m.View().Content, "Keybinds") {
+		t.Fatal("the hints should be back with the tree")
+	}
+	m.height = 8
+	if strings.Contains(m.View().Content, "Keybinds") {
+		t.Error("a low window has no room for the hints")
+	}
+}
+
+func TestEditorSettingsFromConfig(t *testing.T) {
+	m, _ := withConfig(t, "")
+	if !m.editor.LineNumbers || m.editor.ScrollPastEnd != 25 {
+		t.Errorf("defaults: line numbers %v, past end %d", m.editor.LineNumbers, m.editor.ScrollPastEnd)
+	}
+	m, _ = withConfig(t, "line_numbers = false\nscroll_past_end = 5\n")
+	if m.editor.LineNumbers || m.editor.ScrollPastEnd != 5 {
+		t.Errorf("from config: line numbers %v, past end %d", m.editor.LineNumbers, m.editor.ScrollPastEnd)
 	}
 }

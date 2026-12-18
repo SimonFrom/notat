@@ -1,72 +1,13 @@
 package ui
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/search"
 )
-
-// settle runs the commands a key press returned and feeds their messages
-// back, so background searches finish. Commands that wait (cursor blink)
-// are skipped.
-func settle(t *testing.T, m Model, cmd tea.Cmd) Model {
-	t.Helper()
-	if cmd == nil {
-		return m
-	}
-	done := make(chan tea.Msg, 1)
-	go func() { done <- cmd() }()
-	var msg tea.Msg
-	select {
-	case msg = <-done:
-	case <-time.After(200 * time.Millisecond):
-		return m
-	}
-	switch msg := msg.(type) {
-	case tea.BatchMsg:
-		for _, c := range msg {
-			m = settle(t, m, c)
-		}
-	case searchDone, backlinksCounted, gitDone:
-		next, cmd := m.Update(msg)
-		m = settle(t, next.(Model), cmd)
-	}
-	return m
-}
-
-// typeIn presses keys and lets any search they start finish.
-func typeIn(t *testing.T, m Model, keys ...string) Model {
-	t.Helper()
-	for _, k := range keys {
-		var cmd tea.Cmd
-		m, cmd = press(t, m, k)
-		m = settle(t, m, cmd)
-	}
-	return m
-}
-
-func notesFolder(t *testing.T, files map[string]string) (Model, string) {
-	t.Helper()
-	m, root := setUp(t)
-	for name, text := range files {
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	m.reloadTree("")
-	return m, root
-}
 
 func shownItems(m Model) []string {
 	var out []string
