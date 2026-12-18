@@ -11,7 +11,7 @@ The ease of use from Obsidian, the freedom from NeoVim.
 
 notat edits plain markdown files in a folder you choose. It opens existing Obsidian vaults as they are, works out of the box, and lets you change keys, colours and settings in one text file when you want to.
 
-<!-- TODO: screenshot or short GIF of notat with a few tabs open -->
+<img width="1390" height="1026" alt="screenshot_20261218_081355-window" src="https://github.com/user-attachments/assets/22b95572-c067-4572-bb55-4d5ac95a5164" />
 
 ---
 
@@ -176,6 +176,8 @@ Only the keys you change need to be there. If a key can't be used, for example b
 notat uses your terminal's colours by default, so it already matches your setup. Press **F3** to try another theme: moving through the list shows it right away, Enter keeps it, Esc goes back.
 
 Built in: `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `nord`, `tokyo-night`, `solarized-dark` and `solarized-light`.
+
+<img width="789" height="649" alt="screenshot_20261218_081935-region" src="https://github.com/user-attachments/assets/bdbffbdc-52f3-4fcc-a88a-440e11f781a3" />
 
 To make your own, press **Ctrl+N** in the theme list. notat writes a copy of the selected theme to `~/.config/notat/themes/`, with every colour listed. A theme can also start from another one and change only a few colours:
 
