@@ -16,3 +16,6 @@ coverage.*
 # Claude
 .claude/
 CLAUDE.md
+
+# Specs copied from Obsidian
+/docs/
