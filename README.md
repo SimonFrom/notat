@@ -155,7 +155,7 @@ The most used keys. F1 in notat lists all of them and can be searched.
 
 In the file tree: `f` new note, `F` new folder, `r` rename, `d` move to the trash.
 
-<img width="839" height="976" alt="screenshot_20261218_081820-region" src="https://github.com/user-attachments/assets/b4a11d73-6e1a-4354-b223-a903efe82b60" />
+<img width="639" height="776" alt="screenshot_20261218_081820-region" src="https://github.com/user-attachments/assets/b4a11d73-6e1a-4354-b223-a903efe82b60" />
 
 
 ## Configuration
