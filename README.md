@@ -182,7 +182,7 @@ notat uses your terminal's colours by default, so it already matches your setup.
 
 Built in: `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `nord`, `tokyo-night`, `solarized-dark` and `solarized-light`.
 
-<img width="789" height="649" alt="screenshot_20261218_081935-region" src="https://github.com/user-attachments/assets/bdbffbdc-52f3-4fcc-a88a-440e11f781a3" />
+<img width="589" height="549" alt="screenshot_20261218_081935-region" src="https://github.com/user-attachments/assets/bdbffbdc-52f3-4fcc-a88a-440e11f781a3" />
 
 To make your own, press **Ctrl+N** in the theme list. notat writes a copy of the selected theme to `~/.config/notat/themes/`, with every colour listed. A theme can also start from another one and change only a few colours:
 
