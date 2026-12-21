@@ -14,6 +14,7 @@ type fileTree struct {
 	rows     []treeRow       // visible rows, top to bottom
 	cursor   int
 	offset   int // first visible row when scrolled
+	shown    int // cursor at the last draw; the view follows it only when it moves
 }
 
 type treeRow struct {
@@ -22,7 +23,7 @@ type treeRow struct {
 }
 
 func newFileTree() *fileTree {
-	return &fileTree{expanded: map[string]bool{}}
+	return &fileTree{expanded: map[string]bool{}, shown: -1}
 }
 
 // setRoot replaces the tree content and keeps the selection when possible.
@@ -72,6 +73,11 @@ func (t *fileTree) down() {
 	if t.cursor < len(t.rows)-1 {
 		t.cursor++
 	}
+}
+
+// scroll moves the view by n rows and leaves the cursor where it is.
+func (t *fileTree) scroll(n int) {
+	t.offset = max(0, t.offset+n)
 }
 
 // toggle opens or closes the selected folder.
@@ -175,11 +181,14 @@ func (t *fileTree) view(width, height int, focused bool, openPath string, footer
 	if visible < 1 {
 		visible = 1
 	}
-	if t.cursor < t.offset {
-		t.offset = t.cursor
-	}
-	if t.cursor >= t.offset+visible {
-		t.offset = t.cursor - visible + 1
+	if t.cursor != t.shown {
+		if t.cursor < t.offset {
+			t.offset = t.cursor
+		}
+		if t.cursor >= t.offset+visible {
+			t.offset = t.cursor - visible + 1
+		}
+		t.shown = t.cursor
 	}
 	t.offset = clamp(t.offset, 0, max(0, len(t.rows)-visible))
 
