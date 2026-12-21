@@ -262,3 +262,15 @@ func TestPaneWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeCols(t *testing.T) {
+	if (Config{}).TreeCols() != DefaultTreeWidth {
+		t.Error("default")
+	}
+	for in, want := range map[int]int{45: 45, 3: 10, -1: 10} {
+		v := in
+		if got := (Config{TreeWidth: &v}).TreeCols(); got != want {
+			t.Errorf("TreeCols(%d) = %d, want %d", in, got, want)
+		}
+	}
+}

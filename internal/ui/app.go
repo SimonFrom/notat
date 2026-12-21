@@ -23,7 +23,6 @@ import (
 
 const (
 	defaultFolder = "~/notat"
-	treeWidth     = 30
 )
 
 type screen int
@@ -350,18 +349,10 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 		return m.gitPull(false)
 	case keymap.GitPush:
 		return m.gitPush()
-	case keymap.PrevTab, keymap.NextTab:
-		if len(m.tabs) == 0 {
-			return nil
-		}
-		dir := 1
-		if action == keymap.PrevTab {
-			dir = -1
-		}
-		if i := m.active + dir; i >= 0 && i < len(m.tabs) {
-			return m.switchTab(i)
-		}
-		return nil
+	case keymap.PrevTab:
+		return m.moveAlongRow(-1)
+	case keymap.NextTab:
+		return m.moveAlongRow(1)
 	case keymap.MoveTabLeft:
 		m.moveTab(-1)
 		return nil
@@ -492,6 +483,27 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 			m.info("Moved to the trash")
 			return nil
 		}}
+	}
+	return nil
+}
+
+// moveAlongRow moves one step along the row made of the file tree and
+// the tabs: left of tab 1 is the tree, right of the tree is tab 1.
+func (m *Model) moveAlongRow(dir int) tea.Cmd {
+	if len(m.tabs) == 0 {
+		return nil
+	}
+	if m.focus == focusTree {
+		if dir > 0 {
+			return m.switchTab(0)
+		}
+		return nil
+	}
+	if m.active == 0 && dir < 0 {
+		return m.setFocus(focusTree)
+	}
+	if i := m.active + dir; i >= 0 && i < len(m.tabs) {
+		return m.switchTab(i)
 	}
 	return nil
 }
@@ -642,7 +654,7 @@ func (m *Model) treeSize() int {
 	if m.treeHidden {
 		return 0
 	}
-	return min(treeWidth, m.width/2)
+	return min(m.cfg.TreeCols(), m.width/2)
 }
 
 // editorSize is the width and height of the editor area.

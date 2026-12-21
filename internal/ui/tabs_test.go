@@ -174,12 +174,12 @@ func TestFocusNeighbourTab(t *testing.T) {
 	if m.active != 1 || m.openPath != filepath.Join(root, "b.md") {
 		t.Fatalf("alt+left: active %d", m.active)
 	}
-	m = typeIn(t, m, "alt+left", "alt+left")
-	if m.active != 0 {
-		t.Errorf("stops at the first tab: active %d", m.active)
+	m = typeIn(t, m, "alt+right")
+	if m.active != 2 || strings.Join(tabPaths(m), " ") != "a.md b.md c.md" {
+		t.Errorf("alt+right: active %d, tabs %v", m.active, tabPaths(m))
 	}
 	m = typeIn(t, m, "alt+right")
-	if m.active != 1 || strings.Join(tabPaths(m), " ") != "a.md b.md c.md" {
-		t.Errorf("alt+right: active %d, tabs %v", m.active, tabPaths(m))
+	if m.active != 2 || m.focus != focusEditor {
+		t.Errorf("stops at the last tab: active %d", m.active)
 	}
 }
