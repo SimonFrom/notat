@@ -53,3 +53,37 @@ func TestMouse(t *testing.T) {
 		t.Error("clicks shouldn't reach the screen behind a dialog")
 	}
 }
+
+func TestWheelScrollsTreeWithoutMovingCursor(t *testing.T) {
+	files := map[string]string{}
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t"} {
+		files[name+".md"] = name
+	}
+	m, _ := notesFolder(t, files)
+	m = send(t, m, windowSize(100, 12))
+	m.View()
+
+	m = send(t, m, tea.MouseWheelMsg{X: 3, Y: 4, Button: tea.MouseWheelDown})
+	m.View()
+	if m.tree.cursor != 0 {
+		t.Errorf("wheel moved the cursor to %d", m.tree.cursor)
+	}
+	if m.tree.offset != wheelRows {
+		t.Errorf("offset %d after the wheel, want %d", m.tree.offset, wheelRows)
+	}
+
+	m = send(t, m, tea.MouseWheelMsg{X: 3, Y: 4, Button: tea.MouseWheelUp})
+	m.View()
+	if m.tree.offset != 0 {
+		t.Errorf("offset %d after scrolling back, want 0", m.tree.offset)
+	}
+
+	// Moving the cursor with keys still brings it into view.
+	m = send(t, m, tea.MouseWheelMsg{X: 3, Y: 4, Button: tea.MouseWheelDown})
+	m.View()
+	m = typeIn(t, m, "down")
+	m.View()
+	if m.tree.cursor != 1 || m.tree.offset > 1 {
+		t.Errorf("after down: cursor %d, offset %d", m.tree.cursor, m.tree.offset)
+	}
+}

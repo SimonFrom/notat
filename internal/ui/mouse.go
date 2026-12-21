@@ -127,13 +127,7 @@ func (m *Model) wheel(x, y, dir int) tea.Cmd {
 		return nil
 	}
 	if m.inTree(x) {
-		for range wheelRows {
-			if dir < 0 {
-				m.tree.up()
-			} else {
-				m.tree.down()
-			}
-		}
+		m.tree.scroll(dir * wheelRows)
 		return nil
 	}
 	if p, ok := m.paneAt(x); ok && y >= m.tabBarHeight() {
