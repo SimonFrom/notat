@@ -83,6 +83,8 @@ type Model struct {
 	help     *help     // keybind help, nil when closed
 	cheat    *help     // markdown cheatsheet, nil when closed
 	finder   *finder   // Find note / Search in notes, nil when closed
+	mover    *mover    // the folder list for moving a note, nil when closed
+	treeClip string    // note or folder copied in the tree, "" if none
 	recent   []string  // notes opened this session, newest first
 	message  string    // one-line feedback, cleared on the next key
 	isError  bool
@@ -229,6 +231,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.switcher != nil {
 			return m.updateSwitcher(msg)
 		}
+		if m.mover != nil {
+			return m.updateMover(msg)
+		}
 		return m.updateMain(msg)
 	}
 
@@ -252,6 +257,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if m.switcher.inPath {
 			m.switcher.input, cmd = m.switcher.input.Update(msg)
 		}
+	case m.mover != nil:
+		m.mover.input, cmd = m.mover.input.Update(msg)
 	case m.focus == focusEditor:
 		cmd = m.updateEditorMsg(msg)
 	}
@@ -448,15 +455,23 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 				return nil
 			}
 			m.renamedTabs(old, path)
-			for i, p := range m.recent {
-				if collection.IsInside(p, old) {
-					m.recent[i] = path + strings.TrimPrefix(p, old)
-				}
-			}
+			m.renamedRecent(old, path)
 			m.tree.renamed(old, path)
 			m.reloadTree(path)
 			return nil
 		})
+	case keymap.CopyItem:
+		m.copyItem()
+	case keymap.PasteItem:
+		m.pasteItem()
+	case keymap.Duplicate:
+		if n := t.selected(); n != nil {
+			m.askCopy("Duplicate", n.Path, filepath.Dir(n.Path))
+		}
+	case keymap.MoveItem:
+		if n := t.selected(); n != nil {
+			return m.openMover(n.Path)
+		}
 	case keymap.DeleteItem:
 		n := t.selected()
 		if n == nil {
@@ -641,7 +656,7 @@ func (m *Model) editorSize() (int, int) {
 
 func (m *Model) bodyHeight() int {
 	h := m.height - 1 // status bar
-	if m.prompt != nil || m.message != "" {
+	if m.message != "" {
 		h--
 	}
 	return max(1, h)
@@ -726,7 +741,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		if m.tabBarHeight() > 0 {
 			editor = m.tabBar() + "\n" + editor
 		}
-		if show && m.prompt == nil && m.switcher == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.picker == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.mover == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.picker == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -750,10 +765,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	}
 
 	lines := []string{fixHeight(body, h)}
-	switch {
-	case m.prompt != nil:
-		lines = append(lines, m.prompt.view(m.width))
-	case m.message != "":
+	if m.message != "" {
 		style := styles.message
 		if m.isError {
 			style = styles.errorMsg
@@ -771,6 +783,9 @@ func (m Model) mainView() (string, *tea.Cursor) {
 	if m.switcher != nil {
 		screen = overlay(screen, m.switcher.view(m.width, m.height, m.root), m.width, m.height)
 	}
+	if m.mover != nil {
+		screen = overlay(screen, m.moverView(), m.width, m.height)
+	}
 	if m.finder != nil {
 		screen = overlay(screen, m.finderView(), m.width, m.height)
 	}
@@ -786,6 +801,9 @@ func (m Model) mainView() (string, *tea.Cursor) {
 			inUse = theme.Default
 		}
 		screen = overlay(screen, m.picker.view(m.width, m.height, inUse), m.width, m.height)
+	}
+	if m.prompt != nil {
+		screen = overlay(screen, m.prompt.view(m.width), m.width, m.height)
 	}
 	return screen, cursor
 }

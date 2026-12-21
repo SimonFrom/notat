@@ -8,6 +8,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Link is a link in a line of text.
@@ -16,6 +17,11 @@ type Link struct {
 	Target     string // the note part: "Note", "Folder/Note" or "Note.md"
 	Heading    string // the part after #, if any
 	Wiki       bool   // [[wikilink]] rather than [text](target)
+	Embed      bool   // ![text](target); only ParseAll returns these
+	// TargetStart and TargetEnd are the rune range of the target as
+	// written: without #heading, |alias, <> and spaces, and still
+	// %-encoded in markdown links.
+	TargetStart, TargetEnd int
 	// TextStart and TextEnd are the rune range shown in live preview of a
 	// wikilink: the name, or the text after |.
 	TextStart, TextEnd int
@@ -23,7 +29,12 @@ type Link struct {
 
 // Parse returns the links in line, left to right. Embeds (![[Note]]) and
 // web links are left out.
-func Parse(line string) []Link {
+func Parse(line string) []Link { return parse(line, false) }
+
+// ParseAll is Parse, plus markdown embeds like ![alt](image.png).
+func ParseAll(line string) []Link { return parse(line, true) }
+
+func parse(line string, embeds bool) []Link {
 	s := []rune(line)
 	var out []Link
 	for i := 0; i < len(s); i++ {
@@ -58,6 +69,7 @@ func Parse(line string) []Link {
 				}
 			}
 			l.Target, l.Heading = splitHeading(string(target))
+			l.TargetStart, l.TargetEnd = targetRange(s, i+2, i+2+len(target))
 			out = append(out, l)
 			i = end + 1
 
@@ -70,7 +82,8 @@ func Parse(line string) []Link {
 			if end < 0 {
 				continue
 			}
-			if i > 0 && s[i-1] == '!' {
+			embed := i > 0 && s[i-1] == '!'
+			if embed && !embeds {
 				i = end
 				continue
 			}
@@ -81,8 +94,26 @@ func Parse(line string) []Link {
 					dest = d
 				}
 				target, heading := splitHeading(dest)
-				out = append(out, Link{Start: i, End: end + 1, Target: target, Heading: heading,
-					TextStart: i + 1, TextEnd: close})
+				l := Link{Start: i, End: end + 1, Target: target, Heading: heading, Embed: embed,
+					TextStart: i + 1, TextEnd: close}
+				from, to := close+2, end
+				for from < to && unicode.IsSpace(s[from]) {
+					from++
+				}
+				for to > from && unicode.IsSpace(s[to-1]) {
+					to--
+				}
+				if from < to && s[from] == '<' {
+					from++
+				}
+				if to > from && s[to-1] == '>' {
+					to--
+				}
+				l.TargetStart, l.TargetEnd = targetRange(s, from, to)
+				if embed {
+					l.Start--
+				}
+				out = append(out, l)
 			}
 			i = end
 		}
@@ -109,6 +140,21 @@ func isNoteDest(dest string) bool {
 	}
 	lower := strings.ToLower(dest)
 	return !strings.HasPrefix(lower, "mailto:") && !strings.HasPrefix(lower, "www.")
+}
+
+// targetRange is the part of s[from:to] before any #, without spaces
+// around it.
+func targetRange(s []rune, from, to int) (int, int) {
+	if h := indexRuneFrom(s[:to], from, '#'); h >= 0 {
+		to = h
+	}
+	for from < to && unicode.IsSpace(s[from]) {
+		from++
+	}
+	for to > from && unicode.IsSpace(s[to-1]) {
+		to--
+	}
+	return from, to
 }
 
 func splitHeading(target string) (string, string) {
