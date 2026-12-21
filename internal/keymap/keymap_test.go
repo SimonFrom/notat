@@ -40,6 +40,11 @@ func TestMatch(t *testing.T) {
 		{Editor, "ctrl+shift+z", Redo},
 		{Editor, "ctrl+backspace", DeleteWord},
 		{Editor, "f1", Help},
+		{Tree, "c", CopyItem},
+		{Tree, "p", PasteItem},
+		{Tree, "alt+d", Duplicate},
+		{Tree, "m", MoveItem},
+		{Editor, "m", ""},
 	}
 	for _, c := range cases {
 		if got := km.Match(c.ctx, c.key); got != c.want {
@@ -50,10 +55,11 @@ func TestMatch(t *testing.T) {
 
 func TestChanges(t *testing.T) {
 	km, errs := New(map[string]any{
-		"save":     "Ctrl+W",
-		"redo":     []any{"ctrl+r"},
-		"tree_up":  "k",
-		"new_note": "shift+n",
+		"save":      "Ctrl+W",
+		"redo":      []any{"ctrl+r"},
+		"tree_up":   "k",
+		"new_note":  "shift+n",
+		"move_item": "shift+m",
 	})
 	if len(errs) > 0 {
 		t.Fatalf("errors: %v", errs)
@@ -66,6 +72,9 @@ func TestChanges(t *testing.T) {
 	}
 	if km.Match(Tree, "k") != TreeUp || km.Match(Tree, "N") != NewNote {
 		t.Error("tree keys should change")
+	}
+	if km.Match(Tree, "M") != MoveItem || km.Match(Tree, "m") != "" {
+		t.Error("move_item should move to shift+m")
 	}
 }
 

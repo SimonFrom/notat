@@ -44,6 +44,10 @@ const (
 	NewFolder    Action = "new_folder"
 	Rename       Action = "rename"
 	DeleteItem   Action = "delete"
+	CopyItem     Action = "copy_item"
+	PasteItem    Action = "paste_item"
+	Duplicate    Action = "duplicate_item"
+	MoveItem     Action = "move_item"
 	Undo         Action = "undo"
 	Redo         Action = "redo"
 	SelectAll    Action = "select_all"
@@ -135,6 +139,10 @@ var Defaults = []Binding{
 	{NewFolder, Tree, "New folder", []string{"F"}},
 	{Rename, Tree, "Rename", []string{"r"}},
 	{DeleteItem, Tree, "Move to trash", []string{"d"}},
+	{CopyItem, Tree, "Copy note or folder", []string{"c"}},
+	{PasteItem, Tree, "Paste the copied note or folder here", []string{"p"}},
+	{Duplicate, Tree, "Duplicate note or folder", []string{"alt+d"}},
+	{MoveItem, Tree, "Move note or folder to another folder", []string{"m"}},
 	{OpenInNewTab, Tree, "Open note in a new tab (also in Find note)", []string{"alt+enter"}},
 	{OpenBeside, Tree, "Open note next to the open note (also in Find note)", []string{"alt+shift+enter"}},
 
