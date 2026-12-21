@@ -168,6 +168,7 @@ theme = "nord"
 # line_numbers = true
 # scroll_past_end = 25
 # min_pane_width = 40
+# tree_width = 30
 
 [keybinds]
 save = "ctrl+w"

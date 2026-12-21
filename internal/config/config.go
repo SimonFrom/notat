@@ -31,6 +31,9 @@ type Config struct {
 	// MinPaneWidth is the fewest columns each note needs side by side.
 	// Unset means DefaultMinPaneWidth.
 	MinPaneWidth *int `toml:"min_pane_width"`
+	// TreeWidth is the file tree's width in columns. Unset means
+	// DefaultTreeWidth.
+	TreeWidth *int `toml:"tree_width"`
 	// Theme is the colour theme's name. Empty means the terminal's colours.
 	// notat saves it when a theme is picked.
 	Theme string `toml:"theme"`
@@ -45,6 +48,17 @@ func (c Config) PaneWidth() int {
 		return DefaultMinPaneWidth
 	}
 	return max(20, *c.MinPaneWidth)
+}
+
+// DefaultTreeWidth is used when tree_width isn't set.
+const DefaultTreeWidth = 30
+
+// TreeCols returns the file tree's width in columns, at least 10.
+func (c Config) TreeCols() int {
+	if c.TreeWidth == nil {
+		return DefaultTreeWidth
+	}
+	return max(10, *c.TreeWidth)
 }
 
 // DefaultScrollPastEnd is used when scroll_past_end isn't set.
