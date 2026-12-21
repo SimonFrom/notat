@@ -17,8 +17,9 @@ func (m *Model) updateEditor(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd 
 	if m.complete != nil && m.updateComplete(msg) {
 		return nil
 	}
+	edits := m.editor.Edits()
 	cmd := m.editKey(msg, action)
-	m.updateCompletion()
+	m.updateCompletion(m.editor.Edits() != edits)
 	return cmd
 }
 
@@ -131,7 +132,7 @@ func (m *Model) editKey(msg tea.KeyPressMsg, action keymap.Action) tea.Cmd {
 func (m *Model) updateEditorMsg(msg tea.Msg) tea.Cmd {
 	if paste, ok := msg.(tea.PasteMsg); ok {
 		m.editor.Insert(paste.Content)
-		m.updateCompletion()
+		m.updateCompletion(true)
 	}
 	return nil
 }

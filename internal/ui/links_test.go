@@ -129,6 +129,33 @@ func TestLinkCompletion(t *testing.T) {
 	}
 }
 
+// Moving the cursor into a link doesn't open the list, so up and down
+// still leave the line.
+func TestLinkCompletionNotOnMove(t *testing.T) {
+	m, root := notesFolder(t, map[string]string{
+		"a.md": "see [[Plan]]\nnext", "Plan.md": "",
+	})
+	m = openIn(t, m, root, "a.md")
+	m = typeIn(t, m, "right", "right", "right", "right", "right", "right", "right")
+	if m.complete != nil {
+		t.Fatal("moving into a link should not open the list")
+	}
+	m = typeIn(t, m, "down")
+	if got := m.editor.Cursor().Line; got != 1 {
+		t.Errorf("down: cursor on line %d, want 1", got)
+	}
+
+	// Typing inside the link still opens it, and moving away closes it.
+	m = typeIn(t, m, "up", "x")
+	if m.complete == nil {
+		t.Fatal("typing inside a link should open the list")
+	}
+	m = typeIn(t, m, "right")
+	if m.complete != nil {
+		t.Error("moving the cursor should close the list")
+	}
+}
+
 func TestBacklinks(t *testing.T) {
 	m, root := notesFolder(t, map[string]string{
 		"Target.md": "me",
