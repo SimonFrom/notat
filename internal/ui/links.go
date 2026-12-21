@@ -157,12 +157,16 @@ type linkComplete struct {
 
 const completeRows = 8
 
-// updateCompletion shows, updates or hides the note list after the
-// editor changed.
-func (m *Model) updateCompletion() {
+// updateCompletion shows, updates or hides the note list after a key.
+// Only typing opens or updates it; moving the cursor closes it.
+func (m *Model) updateCompletion(edited bool) {
 	query, start, ok := m.editor.LinkQuery()
 	if !ok || m.editor.MultiCursor() {
 		m.complete, m.completeOff = nil, nil
+		return
+	}
+	if !edited {
+		m.complete = nil
 		return
 	}
 	if m.completeOff != nil && *m.completeOff == start {
