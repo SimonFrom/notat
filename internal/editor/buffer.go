@@ -36,6 +36,7 @@ type Editor struct {
 	sections      []section   // colour of each line in a coloured section, found with kinds
 	blocks        []codeBlock // fenced code blocks, found with kinds (code.go)
 	codeWin       *codeWindow // syntax colours of the code lines drawn last
+	typed         *Pos        // where the last edit ended, while the cursor is still in that word
 
 	// Placeholder is shown, faint, when the text is empty.
 	Placeholder string
@@ -44,6 +45,9 @@ type Editor struct {
 	// LinkExists reports whether a link points to a note. Links for which
 	// it returns false are greyed out. Nil means every link is fine.
 	LinkExists func(links.Link) bool
+	// Misspelled returns the misspelled words in a line, as the start and
+	// end of each. Nil turns spell checking off.
+	Misspelled func(line []rune) [][2]int
 	// ScrollPastEnd is how many empty rows Page Down and Ctrl+Down can
 	// scroll past the last line.
 	ScrollPastEnd int
@@ -64,6 +68,7 @@ func (e *Editor) SetText(s string) {
 	}
 	e.cur, e.anchor, e.goalX, e.top = Pos{}, nil, 0, rowPos{}
 	e.extra = nil
+	e.typed = nil
 	e.kinds = nil
 	e.hist = history{}
 }
@@ -167,6 +172,7 @@ func (e *Editor) replace(start, end Pos, s string) Pos {
 	rest := append([][]rune{}, e.lines[end.Line+1:]...)
 	e.lines = append(append(e.lines[:start.Line], newLines...), rest...)
 	e.kinds = nil
+	e.typed = &after
 	return after
 }
 
@@ -268,6 +274,7 @@ func (e *Editor) startMove(sel bool) {
 // afterMove runs after the cursor changed. Horizontal moves and edits
 // update the column the cursor aims for when moving up and down.
 func (e *Editor) afterMove(keepGoal bool) {
+	e.typing() // forgets the word when the cursor leaves it
 	if !keepGoal {
 		e.goalX = e.cursorX()
 	}

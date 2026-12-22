@@ -35,7 +35,7 @@ func (e *Editor) textWidth() int {
 func (e *Editor) Focus() { e.focused = true; e.scrollToCursor() }
 
 // Blur hides the cursor and shows every line as live preview.
-func (e *Editor) Blur() { e.focused = false }
+func (e *Editor) Blur() { e.focused, e.typed = false, nil }
 
 // rawLine reports whether line i is shown as raw markdown.
 func (e *Editor) rawLine(i int) bool {

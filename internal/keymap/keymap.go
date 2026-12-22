@@ -168,6 +168,8 @@ var Defaults = []Binding{
 	{"", Editor, "New line", []string{"enter"}},
 	{"", Editor, "Indent", []string{"tab"}},
 	{"", Editor, "Pick a suggested note after [[", []string{"up", "down", "enter", "tab"}},
+	{"", Editor, "Pick a correction for a misspelled word", []string{"up", "down", "enter"}},
+	{"", Editor, "Ignore a misspelled word, when corrections are shown", []string{"alt+i"}},
 	{"", Editor, "Delete character", []string{"backspace", "delete"}},
 	{"", Editor, "Back to one cursor", []string{"esc"}},
 

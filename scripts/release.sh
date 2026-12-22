@@ -19,7 +19,7 @@ if [[ -z $notes || ! -f $notes ]]; then
 fi
 
 cd "$(dirname "$0")/.."
-for f in README.md LICENSE; do
+for f in README.md LICENSE THIRD_PARTY.md; do
 	[[ -f $f ]] || { echo "$f is missing" >&2; exit 1; }
 done
 if [[ -n $(git status --porcelain) ]]; then
@@ -49,7 +49,9 @@ for arch in amd64 arm64; do
 	mkdir -p "$dist/$name"
 	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
 		-ldflags "-s -w -X main.version=$version" -o "$dist/$name/notat" .
-	cp README.md LICENSE "$dist/$name/"
+	cp README.md LICENSE THIRD_PARTY.md "$dist/$name/"
+	mkdir "$dist/$name/licenses"
+	cp internal/spell/dict/LICENSE-*.txt "$dist/$name/licenses/"
 	tar -C "$dist" -czf "$dist/$name.tar.gz" "$name"
 	rm -r "${dist:?}/$name"
 done

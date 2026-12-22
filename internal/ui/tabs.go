@@ -29,6 +29,7 @@ func (m *Model) makeEditor() *editor.Editor {
 	e := newEditor()
 	e.LineNumbers = m.cfg.ShowLineNumbers()
 	e.ScrollPastEnd = m.cfg.PastEnd()
+	m.checkSpelling(e)
 	return e
 }
 

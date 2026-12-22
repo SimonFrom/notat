@@ -104,6 +104,11 @@ Press **F1** at any time to see every key. **F2** shows a markdown cheatsheet, a
 - New, renamed and deleted notes show up in the file tree too.
 - If you have unsaved edits to a note that changed outside, notat asks which version to keep. Loading the new version can be undone.
 
+**Spell checking**
+- Misspelled words get a wavy underline, in Danish and in US and British English at the same time.
+- Rest the cursor on one and a small list of corrections opens. Enter picks one, and Alt+I ignores the word from now on.
+- Code, links, web addresses, tags and words like `GitHub` or `HTML` are left alone.
+
 **Working with many notes**
 - Tabs, and two notes side by side.
 - Notes always open in a new tab (up to 9) and are saved when you leave them: switching tabs, going to the file tree or closing the tab. Only quitting asks about unsaved changes.
@@ -170,6 +175,7 @@ theme = "nord"
 # scroll_past_end = 25
 # min_pane_width = 40
 # tree_width = 30
+# spellcheck = true  # false: don't mark misspelled words
 # auto_push = false   # true: commit and push 30 seconds after you stop saving (git folders only)
 
 [keybinds]
@@ -204,6 +210,7 @@ Colours are hex values or terminal colour numbers (`0` to `255`). Code colours (
 | Your notes | Plain `.md` files in your collection. Nothing else is written there. |
 | Settings | `~/.config/notat/config.toml` |
 | Your themes | `~/.config/notat/themes/` |
+| Ignored words | `~/.config/notat/ignored.txt`, one per line. Remove a line and restart to have the word marked again. |
 | Open notes and cursors | `~/.config/notat/session.toml`. Delete it to start fresh. |
 | Deleted notes | Your desktop trash, so they can be restored. |
 
@@ -214,6 +221,7 @@ Hidden folders such as `.obsidian` and `.git` are left alone, and so are files t
 - Developed and tested on Linux with Alacritty. Other systems are untested for now.
 - Some terminals keep certain keys for themselves. Alacritty, GNOME Terminal and Konsole use `Ctrl+Shift+F` for their own search, which is why notat searches with `Ctrl+F`.
 - Copying uses `wl-copy`, `xclip` or `xsel` when one is installed, and asks the terminal to copy otherwise.
+- The line under misspelled words is red in terminals that can colour underlines, and has the text's colour in others. A terminal without wavy underlines may show a plain one, or none.
 - Git is optional. notat calls the `git` you already have, and leaves merge conflicts for you to solve outside notat.
 - notat checks for changes made outside it every 2 seconds, and when it gets focus. Checking on focus needs a terminal that reports it, as Alacritty does; in tmux, turn on `set -g focus-events on`.
 
@@ -232,7 +240,7 @@ notat is young and does a few things well rather than everything. Worth knowing 
 - Syntax highlighting only for C#, Rust and TypeScript. Other languages show as plain code.
 - Coloured sections are notat's own. Obsidian and GitHub show them as plain code blocks.
 - A code block inside a coloured section needs `~~~` fences, because a ```` ``` ```` line ends the section.
-- No spell checker.
+- The spellchecker knows Danish and English only. A word is correct if either has it, so a Danish typo that is an English word isn't marked. Long Danish compounds can hide a typo too.
 - No cut or paste keys of its own. Paste with your terminal's paste key, usually `Ctrl+Shift+V`. To cut, copy and then delete.
 - With several cursors, Backspace and Delete stay on their own line, and pasting more than one line goes back to one cursor.
 
@@ -251,8 +259,8 @@ notat is young and does a few things well rather than everything. Worth knowing 
 - Push commits every change with an automatic message. There's no way to pick files or write the message.
 - Merge conflicts have to be solved outside notat.
 
-More languages for syntax highlighting, a spell checker and Vim-style keys are planned.
+More languages for syntax highlighting and Vim-style keys are planned.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The built-in dictionaries have their own licences, see [THIRD_PARTY.md](THIRD_PARTY.md).
