@@ -247,7 +247,7 @@ func (m *Model) updateComplete(msg tea.KeyPressMsg) bool {
 // completeView draws the note list.
 func (m Model) completeView() string {
 	c := m.complete
-	w := min(48, max(20, m.width/2))
+	w := min(80, max(20, m.width/2))
 	var lines []string
 	if len(c.items) == 0 {
 		lines = append(lines, styles.faint.Render(pad("No notes match", w)))
@@ -275,13 +275,14 @@ func completeRow(item finderItem, picked bool, w int) string {
 		marked[p] = true
 	}
 	text := []rune(item.text)
+	from, to, left, right := fitPath(text, item.nameStart, w-2)
 	var b strings.Builder
 	b.WriteString(base.Render(" "))
-	for i, r := range text {
-		if i == w-3 && len(text) > w-2 {
-			b.WriteString(faint.Render("…"))
-			break
-		}
+	if left {
+		b.WriteString(faint.Render("…"))
+	}
+	for i := from; i < to; i++ {
+		r := text[i]
 		st := base
 		switch {
 		case marked[i]:
@@ -291,5 +292,22 @@ func completeRow(item finderItem, picked bool, w int) string {
 		}
 		b.WriteString(st.Render(string(r)))
 	}
+	if right {
+		b.WriteString(faint.Render("…"))
+	}
 	return padStyled(b.String(), w, base)
+}
+
+// fitPath picks the part of a note path, text[from:to], that fits in width
+// columns with its "…" marks. Folders are cut from the left so the name
+// stays whole; only a name too long by itself is cut at its end.
+func fitPath(text []rune, nameStart, width int) (from, to int, left, right bool) {
+	switch {
+	case len(text) <= width:
+		return 0, len(text), false, false
+	case len(text)-nameStart < width:
+		return len(text) - (width - 1), len(text), true, false
+	default:
+		return nameStart, nameStart + max(0, width-1), false, true
+	}
 }
