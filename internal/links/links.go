@@ -34,6 +34,41 @@ func Parse(line string) []Link { return parse(line, false) }
 // ParseAll is Parse, plus markdown embeds like ![alt](image.png).
 func ParseAll(line string) []Link { return parse(line, true) }
 
+// Spans returns the rune ranges, start and end, of everything in line that
+// is inline code or a link of any kind: wikilinks, markdown links to notes
+// or the web, and embeds.
+func Spans(line string) [][2]int {
+	s := []rune(line)
+	var out [][2]int
+	for i := 0; i < len(s); i++ {
+		end := -1
+		switch {
+		case s[i] == '`':
+			n := runLen(s, i)
+			if j := findRun(s, i+n, '`', n); j >= 0 {
+				end = j + n
+			} else {
+				i += n - 1
+			}
+		case s[i] == '[' && i+1 < len(s) && s[i+1] == '[':
+			if j := index(s, i+2, "]]"); j >= 0 {
+				end = j + 2
+			}
+		case s[i] == '[':
+			if j := indexRuneFrom(s, i+1, ']'); j >= 0 && j+1 < len(s) && s[j+1] == '(' {
+				if k := indexRuneFrom(s, j+2, ')'); k >= 0 {
+					end = k + 1
+				}
+			}
+		}
+		if end >= 0 {
+			out = append(out, [2]int{i, end})
+			i = end - 1
+		}
+	}
+	return out
+}
+
 func parse(line string, embeds bool) []Link {
 	s := []rune(line)
 	var out []Link

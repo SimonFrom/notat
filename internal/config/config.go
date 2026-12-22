@@ -37,6 +37,8 @@ type Config struct {
 	// AutoPush commits and pushes the notes folder after saves settle,
 	// when it is a git repo. Off unless set.
 	AutoPush bool `toml:"auto_push"`
+	// Spellcheck marks misspelled words. Unset means on.
+	Spellcheck *bool `toml:"spellcheck"`
 	// Theme is the colour theme's name. Empty means the terminal's colours.
 	// notat saves it when a theme is picked.
 	Theme string `toml:"theme"`
@@ -70,6 +72,11 @@ const DefaultScrollPastEnd = 25
 // ShowLineNumbers reports whether the editor shows line numbers.
 func (c Config) ShowLineNumbers() bool {
 	return c.LineNumbers == nil || *c.LineNumbers
+}
+
+// SpellcheckOn reports whether misspelled words are marked.
+func (c Config) SpellcheckOn() bool {
+	return c.Spellcheck == nil || *c.Spellcheck
 }
 
 // PastEnd returns how many empty rows the editor can scroll past the end.

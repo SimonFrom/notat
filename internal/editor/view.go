@@ -25,6 +25,12 @@ func (s Style) lipgloss() lipgloss.Style {
 	if s.BG != "" {
 		ls = ls.Background(lipgloss.Color(s.BG))
 	}
+	if s.Misspelled {
+		ls = ls.UnderlineStyle(lipgloss.UnderlineCurly)
+		if misspelledFG != "" {
+			ls = ls.UnderlineColor(lipgloss.Color(misspelledFG))
+		}
+	}
 	styleCache[s] = ls
 	return ls
 }
@@ -51,6 +57,7 @@ func (e *Editor) View() (content string, cursorX, cursorY int, showCursor bool) 
 		if kinds[l] == kindCode {
 			e.colorCode(l, rows)
 		}
+		e.markMisspelled(l, rows)
 		var fill *Style
 		if kinds[l] == kindCode || kinds[l] == kindFence {
 			st := blockStyle(kinds[l])

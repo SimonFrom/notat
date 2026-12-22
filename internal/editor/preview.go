@@ -13,6 +13,7 @@ import (
 // style can be grouped when drawing.
 type Style struct {
 	Bold, Italic, Strike, Underline, Faint, Reverse bool
+	Misspelled                                      bool   // a wavy underline
 	FG, BG                                          string // colour numbers, "" for the default
 }
 
@@ -27,6 +28,7 @@ var (
 	linkStyle        Style
 	wikiStyle        Style
 	missingLinkStyle Style
+	misspelledFG     string // the line under misspelled words, where terminals can colour it
 	tagStyle         Style
 	highlightBG      string
 	highlightFG      string
@@ -55,6 +57,7 @@ func SetTheme(t theme.Theme) {
 	linkStyle = Style{FG: c("link"), Underline: true}
 	wikiStyle = Style{FG: c("wikilink")}
 	missingLinkStyle = Style{FG: c("missing_link")}
+	misspelledFG = c("error")
 	tagStyle = Style{FG: c("tag")}
 	highlightBG, highlightFG = c("highlight"), c("highlight_text")
 	boldFG, italicFG = c("bold"), c("italic")

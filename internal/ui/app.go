@@ -18,6 +18,7 @@ import (
 	"github.com/SimonFrom/notat/internal/editor"
 	"github.com/SimonFrom/notat/internal/keymap"
 	"github.com/SimonFrom/notat/internal/links"
+	"github.com/SimonFrom/notat/internal/spell"
 	"github.com/SimonFrom/notat/internal/theme"
 )
 
@@ -74,6 +75,7 @@ type Model struct {
 	initCmd        tea.Cmd        // run at startup: the first git pull
 	complete       *linkComplete  // notes suggested after [[, nil when hidden
 	completeOff    *editor.Pos    // [[ where the suggestions were closed with Esc
+	spelling       spelling       // the spellchecker (spellbox.go)
 	backlinks      int            // notes linking to the open note, -1 while counting
 	backlinkID     int            // the newest backlink count
 	backlinkCancel context.CancelFunc
@@ -102,7 +104,8 @@ type Model struct {
 // configPath, or asks for one if there is none yet.
 func New(configPath string) Model {
 	m := Model{configPath: configPath, tree: newFileTree(), editor: newEditor(),
-		index: links.NewIndex(nil), backlinks: -1, keptOutside: map[string]string{}}
+		index: links.NewIndex(nil), backlinks: -1, keptOutside: map[string]string{},
+		spelling: spelling{checker: new(*spell.Checker)}}
 
 	m.setupInput = textinput.New()
 	m.setupInput.Prompt = "> "
@@ -122,6 +125,7 @@ func New(configPath string) Model {
 	m.loadTheme(m.cfg.Theme)
 	m.editor.LineNumbers = m.cfg.ShowLineNumbers()
 	m.editor.ScrollPastEnd = m.cfg.PastEnd()
+	m.checkSpelling(m.editor)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		// First launch: ask for a folder.
@@ -162,17 +166,30 @@ func newEditor() *editor.Editor {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.initCmd, tickWatch())
+	return tea.Batch(m.initCmd, m.loadSpelling(), tickWatch())
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.update(msg)
+	before := m.cursorState()
+	var cmd tea.Cmd
+	if key, ok := msg.(tea.KeyPressMsg); !ok || !m.updateSpellBox(key) {
+		cmd = m.update(msg)
+		if wait := m.followCursor(before, msg); wait != nil {
+			cmd = tea.Batch(cmd, wait)
+		}
+	}
 	if wait := m.schedulePush(); wait != nil {
 		cmd = tea.Batch(cmd, wait)
 	}
 	m.askOutside()
 	m.layout()
 	return m, cmd
+}
+
+// dialogOpen reports whether a dialog covers the main screen.
+func (m *Model) dialogOpen() bool {
+	return m.prompt != nil || m.switcher != nil || m.mover != nil || m.help != nil || m.cheat != nil ||
+		m.finder != nil || m.picker != nil || m.tabPick != nil
 }
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
@@ -194,6 +211,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.gitFinished(msg)
 	case autoPushDue:
 		return m.autoPushDue(msg)
+	case spellLoaded:
+		m.spellingLoaded(msg)
+		return nil
+	case spellRested:
+		return m.spellRested(msg)
+	case spellSuggested:
+		m.spellSuggested(msg)
+		return nil
 	case watchTick:
 		return tea.Batch(m.startCheck(), tickWatch())
 	case tea.FocusMsg:
@@ -742,12 +767,16 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		if m.tabBarHeight() > 0 {
 			editor = m.tabBar() + "\n" + editor
 		}
-		if show && m.prompt == nil && m.switcher == nil && m.mover == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.picker == nil && m.tabPick == nil && m.focus == focusEditor {
+		if show && !m.dialogOpen() && m.focus == focusEditor {
 			cursor = tea.NewCursor(x, y)
 			cursor.Shape = tea.CursorBar
 		}
-		if cursor != nil && m.complete != nil {
-			popup = m.completeView()
+		if cursor != nil && (m.complete != nil || m.spelling.box != nil) {
+			if m.complete != nil {
+				popup = m.completeView()
+			} else {
+				popup = m.spellBoxView()
+			}
 			popX, popY = cursor.X, y+1
 			if pw := lipgloss.Width(popup); popX+pw > m.width {
 				popX = max(0, m.width-pw)
