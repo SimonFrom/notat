@@ -151,24 +151,24 @@ func TestMoveNote(t *testing.T) {
 func TestMoveKeepsOpenTabs(t *testing.T) {
 	m, root := notesFolder(t, map[string]string{"A/n.md": "", "B/x.md": "", "Home.md": "[[A/n]]"})
 
-	// Home.md has unsaved edits and a link that will change.
+	// Home.md is edited (and saved on leaving it) and has a link that will change.
 	m.openNote(filepath.Join(root, "Home.md"))
 	m, _ = press(t, m, "end", " edit")
-	m.openNoteIn(filepath.Join(root, "A", "n.md"), nil, true)
-	m, _ = press(t, m, "unsaved", "ctrl+e")
+	m.openNoteIn(filepath.Join(root, "A", "n.md"), nil)
+	m, _ = press(t, m, "text", "ctrl+e")
 
 	m.tree.selectPath(filepath.Join(root, "A"))
 	m, _ = press(t, m, "m", "B", "enter")
 	moved := filepath.Join(root, "B", "A", "n.md")
-	if m.openPath != moved || m.editor.Text() != "unsaved" || !m.dirty() {
+	if m.openPath != moved || m.editor.Text() != "text" || m.dirty() {
 		t.Errorf("active tab: path %q, text %q, dirty %v", m.openPath, m.editor.Text(), m.dirty())
 	}
 	m.storeTab()
 	home := m.tabs[0]
-	if home.editor.Text() != "[[B/A/n]] edit" || !home.dirty() {
+	if home.editor.Text() != "[[B/A/n]] edit" || home.dirty() {
 		t.Errorf("Home tab = %q, dirty %v", home.editor.Text(), home.dirty())
 	}
-	if readFile(t, filepath.Join(root, "Home.md")) != "[[B/A/n]]" || home.saved != "[[B/A/n]]" {
+	if readFile(t, filepath.Join(root, "Home.md")) != "[[B/A/n]] edit" || home.saved != "[[B/A/n]] edit" {
 		t.Errorf("Home.md on disk or saved copy not updated: saved %q", home.saved)
 	}
 	home.editor.Undo()

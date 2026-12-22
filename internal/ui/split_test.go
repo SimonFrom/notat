@@ -66,7 +66,7 @@ func TestTabNamesOverTheirPanes(t *testing.T) {
 	m = wide(t, m, 140)
 	m = settle(t, m, m.openNote(filepath.Join(root, "a.md")))
 	m = settle(t, m, m.openBeside(filepath.Join(root, "b.md")))
-	m = settle(t, m, m.openNoteIn(filepath.Join(root, "c.md"), nil, true))
+	m = settle(t, m, m.openNoteIn(filepath.Join(root, "c.md"), nil))
 	// c took b's place next to a; b is a hidden tab between them.
 	m = typeIn(t, m, "alt+1")
 	ps := m.panes()

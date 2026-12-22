@@ -11,7 +11,7 @@ func TestMouse(t *testing.T) {
 	m, root := notesFolder(t, map[string]string{"a.md": "first line\nsecond line", "b.md": "Beta", "dir/c.md": "C"})
 	m = wide(t, m, 140)
 	m = settle(t, m, m.openNote(filepath.Join(root, "a.md")))
-	m = settle(t, m, m.openNoteIn(filepath.Join(root, "b.md"), nil, true))
+	m = settle(t, m, m.openNoteIn(filepath.Join(root, "b.md"), nil))
 
 	// Click a tab.
 	left := m.editorLeft() - 1

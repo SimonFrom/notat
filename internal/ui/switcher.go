@@ -98,26 +98,27 @@ func (m *Model) switchFolder(root string) tea.Cmd {
 		m.info("That folder is already open")
 		return nil
 	}
-	st := m.sessionState()
-	return m.guardAllUnsaved(func(m *Model) tea.Cmd {
-		if err := m.saveSession(st); err != nil {
-			m.fail(err)
-			return nil
-		}
-		m.cfg.Opened(root)
-		if err := config.Save(m.configPath, m.cfg); err != nil {
-			m.fail(err)
-			return nil
-		}
-		m.closeAllTabs()
-		m.tree = newFileTree()
-		m.recent = nil
-		m.treeHidden = false
-		m.gitBusy = false // a running git command belongs to the old folder
-		cmd := m.openCollection(root)
-		m.info("Opened " + tildePath(root))
-		return cmd
-	})
+	if err := m.saveAll(); err != nil {
+		m.fail(err)
+		return nil
+	}
+	if err := m.saveSession(m.sessionState()); err != nil {
+		m.fail(err)
+		return nil
+	}
+	m.cfg.Opened(root)
+	if err := config.Save(m.configPath, m.cfg); err != nil {
+		m.fail(err)
+		return nil
+	}
+	m.closeAllTabs()
+	m.tree = newFileTree()
+	m.recent = nil
+	m.treeHidden = false
+	m.gitBusy = false // a running git command belongs to the old folder
+	cmd := m.openCollection(root)
+	m.info("Opened " + tildePath(root))
+	return cmd
 }
 
 func (s *switcher) view(width, height int, current string) string {

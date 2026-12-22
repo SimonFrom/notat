@@ -245,7 +245,7 @@ func (m *Model) updateFinder(msg tea.KeyPressMsg) tea.Cmd {
 		m.closeFinder()
 		return nil
 	case "enter":
-		return m.pickFinder(false)
+		return m.pickFinder()
 	case "up":
 		f.cursor = f.next(f.cursor-1, -1)
 	case "down":
@@ -256,8 +256,6 @@ func (m *Model) updateFinder(msg tea.KeyPressMsg) tea.Cmd {
 		f.cursor = f.next(min(len(f.items)-1, f.cursor+page), 1)
 	default:
 		switch m.keys.Match(keymap.Tree, msg.String()) {
-		case keymap.OpenInNewTab:
-			return m.pickFinder(true)
 		case keymap.OpenBeside:
 			if f.cursor < len(f.items) && !f.items[f.cursor].heading && !f.items[f.cursor].isDir {
 				path := f.items[f.cursor].path
@@ -295,8 +293,8 @@ func selectAt(line, col int) func(*Model) {
 	}
 }
 
-// pickFinder opens the picked note or folder, in a new tab if newTab.
-func (m *Model) pickFinder(newTab bool) tea.Cmd {
+// pickFinder opens the picked note or folder.
+func (m *Model) pickFinder() tea.Cmd {
 	f := m.finder
 	if f.cursor >= len(f.items) || f.items[f.cursor].heading {
 		return nil
@@ -309,11 +307,11 @@ func (m *Model) pickFinder(newTab bool) tea.Cmd {
 		m.tree.selectPath(item.path)
 		return m.setFocus(focusTree)
 	case f.mode == backlinksOf && len(item.ranges) > 0:
-		return m.openNoteIn(item.path, selectAt(item.line, item.ranges[0][0]), true)
+		return m.openNoteIn(item.path, selectAt(item.line, item.ranges[0][0]))
 	case f.mode == searchNotes && len(item.ranges) > 0:
-		return m.openNoteIn(item.path, selectAt(item.line, item.ranges[0][0]), newTab)
+		return m.openNoteIn(item.path, selectAt(item.line, item.ranges[0][0]))
 	default:
-		return m.openNoteIn(item.path, nil, newTab)
+		return m.openNoteIn(item.path, nil)
 	}
 }
 
@@ -377,10 +375,9 @@ func (m Model) finderView() string {
 	for len(lines) < listHeight+4 {
 		lines = append(lines, "")
 	}
-	newTab := keymap.Display(m.keys.Keys(keymap.OpenInNewTab))
-	hint := "Type to search · ↑↓ PgUp PgDn pick · Enter open · " + newTab + " new tab · Esc close"
+	hint := "Type to search · ↑↓ PgUp PgDn pick · Enter open · Esc close"
 	if f.mode == backlinksOf {
-		hint = "↑↓ PgUp PgDn pick · Enter open in a new tab · Esc close"
+		hint = "↑↓ PgUp PgDn pick · Enter open · Esc close"
 	}
 	lines = append(lines, "", styles.faint.Render(truncate(hint, w)))
 

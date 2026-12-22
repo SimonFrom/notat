@@ -81,16 +81,25 @@ func (m *Model) toggleSplit() {
 // openBeside opens the note at path next to the open note.
 func (m *Model) openBeside(path string) tea.Cmd {
 	if m.openPath == "" {
-		return m.openNoteIn(path, nil, false)
+		return m.openNoteIn(path, nil)
 	}
-	before := m.editor
-	cmd := m.openNoteIn(path, nil, true)
-	if m.editor != before {
-		m.splitWith = before
-		before.Blur()
-		m.warnIfNarrow()
+	beside := func(m *Model) tea.Cmd {
+		before := m.editor
+		cmd := m.openNoteIn(path, nil)
+		if m.editor != before && m.tabWith(before) >= 0 {
+			m.splitWith = before
+			before.Blur()
+			m.warnIfNarrow()
+		}
+		return cmd
 	}
-	return cmd
+	if m.tabOf(path) >= 0 {
+		return beside(m)
+	}
+	if !m.leaveNote() {
+		return nil
+	}
+	return m.withRoomForTab(beside)
 }
 
 func (m *Model) warnIfNarrow() {

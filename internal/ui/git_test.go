@@ -82,7 +82,7 @@ func TestPullOnOpenAndPush(t *testing.T) {
 	}
 
 	// Push with an unsaved tab asks first.
-	m = settle(t, m, m.openNoteIn(filepath.Join(notes, "a.md"), nil, true))
+	m = settle(t, m, m.openNoteIn(filepath.Join(notes, "a.md"), nil))
 	m = typeIn(t, m, "end", "!", "alt+P")
 	if m.prompt == nil || m.prompt.text != "Unsaved changes in a. Save before pushing?" {
 		t.Fatalf("push should name the unsaved note: %+v", m.prompt)
@@ -115,8 +115,8 @@ func TestPullOnOpenAndPush(t *testing.T) {
 func TestPullRefreshesTabsAndReportsConflicts(t *testing.T) {
 	tmp, other, notes := gitRepos(t)
 	m := startIn(t, tmp, notes)
-	m = settle(t, m, m.openNoteIn(filepath.Join(notes, "a.md"), nil, true))
-	m = settle(t, m, m.openNoteIn(filepath.Join(notes, "new.md"), nil, true))
+	m = settle(t, m, m.openNoteIn(filepath.Join(notes, "a.md"), nil))
+	m = settle(t, m, m.openNoteIn(filepath.Join(notes, "new.md"), nil))
 
 	commit := func(name, text string) {
 		writeFile(t, filepath.Join(other, name), text)

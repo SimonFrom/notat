@@ -51,14 +51,13 @@ func TestSwitcherOpensNewFolder(t *testing.T) {
 	}
 }
 
-func TestSwitcherAsksAboutUnsavedChanges(t *testing.T) {
+func TestSwitcherSavesUnsavedChanges(t *testing.T) {
 	m, first := setUp(t)
 	other := filepath.Join(filepath.Dir(first), "other")
 	m, _ = press(t, m, "f", "n", "enter", "unsaved", "ctrl+o", "tab", other, "enter")
-	if m.prompt == nil || m.root != first {
-		t.Fatal("switching with unsaved changes should ask first")
+	if m.prompt != nil {
+		t.Fatal("switching folder should save without asking")
 	}
-	m, _ = press(t, m, "y")
 	if m.root != other {
 		t.Fatalf("root = %q", m.root)
 	}

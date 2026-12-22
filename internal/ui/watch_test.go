@@ -107,8 +107,8 @@ func TestOutsideChangeEscKeepsMine(t *testing.T) {
 func TestDeletedOutside(t *testing.T) {
 	m, root := outsideSetUp(t, "one")
 	writeFile(t, filepath.Join(root, "b.md"), "B")
-	m, _ = press(t, m, "X") // a.md has unsaved edits
-	m.openNoteIn(filepath.Join(root, "b.md"), nil, true)
+	m.openNoteIn(filepath.Join(root, "b.md"), nil)
+	m, _ = press(t, m, "alt+1", "X") // a.md has unsaved edits
 	m = check(t, m)
 	os.Remove(filepath.Join(root, "a.md"))
 	os.Remove(filepath.Join(root, "b.md"))

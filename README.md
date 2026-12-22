@@ -106,6 +106,7 @@ Press **F1** at any time to see every key. **F2** shows a markdown cheatsheet, a
 
 **Working with many notes**
 - Tabs, and two notes side by side.
+- Notes always open in a new tab (up to 9) and are saved when you leave them: switching tabs, going to the file tree or closing the tab. Only quitting asks about unsaved changes.
 - notat remembers your open notes, cursors and file tree for each collection, and opens them again next time.
 - Several collections, with a switcher to jump between them.
 
@@ -169,6 +170,7 @@ theme = "nord"
 # scroll_past_end = 25
 # min_pane_width = 40
 # tree_width = 30
+# auto_push = false   # true: commit and push 30 seconds after you stop saving (git folders only)
 
 [keybinds]
 save = "ctrl+w"

@@ -85,7 +85,7 @@ func (m *Model) followLink() tea.Cmd {
 	}
 	target, found := m.index.ResolveLink(l, m.rel(m.openPath))
 	if found {
-		return m.openNoteIn(filepath.Join(m.root, filepath.FromSlash(target)), jump, true)
+		return m.openNoteIn(filepath.Join(m.root, filepath.FromSlash(target)), jump)
 	}
 	if links.IsAttachment(l.Target) {
 		m.info("notat can only open notes, not " + l.Target)
@@ -97,7 +97,7 @@ func (m *Model) followLink() tea.Cmd {
 		return nil
 	}
 	m.reloadTree("")
-	cmd := m.openNoteIn(path, jump, true)
+	cmd := m.openNoteIn(path, jump)
 	m.info("Created " + m.relName(path))
 	return cmd
 }

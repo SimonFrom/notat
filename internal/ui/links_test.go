@@ -48,8 +48,8 @@ func TestFollowLinkOpensNewTab(t *testing.T) {
 		t.Errorf("%d tabs, active %d", len(m.tabs), m.active)
 	}
 	m = typeIn(t, m, "alt+1")
-	if !strings.Contains(m.editor.Text(), "x") || !m.dirty() {
-		t.Error("the first tab should keep its unsaved change")
+	if !strings.Contains(m.editor.Text(), "x") || m.dirty() {
+		t.Error("the first tab should keep its change, saved when it was left")
 	}
 }
 
