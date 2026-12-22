@@ -181,7 +181,7 @@ Only the keys you change need to be there. If a key can't be used, for example b
 
 notat uses your terminal's colours by default, so it already matches your setup. Press **F3** to try another theme: moving through the list shows it right away, Enter keeps it, Esc goes back.
 
-Built in: `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `nord`, `tokyo-night`, `solarized-dark` and `solarized-light`.
+Built in: `notat-dark`, `notat-grey`, `catppuccin-mocha`, `catppuccin-latte`, `gruvbox-dark`, `gruvbox-light`, `nord`, `tokyo-night`, `solarized-dark` and `solarized-light`.
 
 <img width="589" height="549" alt="screenshot_20261218_081935-region" src="https://github.com/user-attachments/assets/bdbffbdc-52f3-4fcc-a88a-440e11f781a3" />
 
