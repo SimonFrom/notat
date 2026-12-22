@@ -5,6 +5,7 @@ package theme
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -145,8 +146,44 @@ func (p palette) colors() map[string]string {
 	return colors
 }
 
+// withRoles puts own over colors, for a theme whose accents don't follow
+// palette's usual roles.
+func withRoles(colors, own map[string]string) map[string]string {
+	maps.Copy(colors, own)
+	return colors
+}
+
+// notatRoles gives notat's own themes their accents: yellow leads, then
+// burnt orange, then teal.
+func notatRoles(p palette, teal string) map[string]string {
+	return withRoles(p.colors(), map[string]string{
+		"heading1": p.yellow, "border": p.yellow, "folder": p.yellow, "cursor_line": p.yellow,
+		"heading2": p.orange, "list_marker": p.orange, "tag": p.orange,
+		"heading3": teal, "link": teal, "wikilink": teal, "code_function": teal,
+	})
+}
+
+// notatDark and notatGrey keep a real blue for ```blue sections; purple
+// is burnt orange, so code keywords stay in the accents.
+var (
+	notatDark = palette{
+		bg: "#000000", bgAlt: "#1a1a1a", bgSel: "#333333", fg: "#e6e6e6", faint: "#8a8a8a",
+		red: "#e5605c", orange: "#e07a2e", yellow: "#f2c14e", green: "#8cc06a",
+		cyan: "#3dbdb0", blue: "#5b8fd9", purple: "#e07a2e",
+	}
+	notatGrey = palette{
+		bg: "#2e2e2e", bgAlt: "#3a3a3a", bgSel: "#4a4a4a", fg: "#e6e6e6", faint: "#ababab",
+		red: "#f58a84", orange: "#f08c4a", yellow: "#f2c14e", green: "#8cc06a",
+		cyan: "#4cc9bb", blue: "#5b8fd9", purple: "#f08c4a",
+	}
+)
+
 var builtin = map[string]map[string]string{
 	Default: terminal,
+	// A black section can't be darker than a black background, so it is
+	// lifted above the code background instead.
+	"notat-dark": withRoles(notatRoles(notatDark, notatDark.cyan), map[string]string{"section_black": "#262626"}),
+	"notat-grey": notatRoles(notatGrey, notatGrey.cyan),
 	"catppuccin-mocha": palette{
 		bg: "#1e1e2e", bgAlt: "#313244", bgSel: "#45475a", fg: "#cdd6f4", faint: "#7f849c",
 		red: "#f38ba8", orange: "#fab387", yellow: "#f9e2af", green: "#a6e3a1",

@@ -124,3 +124,74 @@ func TestOwnThemeSections(t *testing.T) {
 		t.Errorf("own section colours: %v %q", errs, th.Color("section_red"))
 	}
 }
+
+var notatThemes = []string{"notat-dark", "notat-grey"}
+
+func TestNotatThemes(t *testing.T) {
+	names := strings.Join(Names(t.TempDir()), ",")
+	want := map[string]map[string]string{
+		"notat-dark": {"background": "#000000", "text": "#e6e6e6", "heading1": "#f2c14e", "heading2": "#e07a2e", "heading3": "#3dbdb0"},
+		"notat-grey": {"background": "#2e2e2e", "text": "#e6e6e6", "heading1": "#f2c14e", "heading2": "#f08c4a", "heading3": "#4cc9bb"},
+	}
+	for _, n := range notatThemes {
+		if !strings.Contains(names, n) {
+			t.Errorf("%s is not in the picker: %s", n, names)
+		}
+		th, errs := Load("", n)
+		if len(errs) > 0 || th.Name != n {
+			t.Fatalf("%s: %v", n, errs)
+		}
+		for role, c := range want[n] {
+			if got := th.Color(role); got != c {
+				t.Errorf("%s %s = %q, want %q", n, role, got, c)
+			}
+		}
+		// Yellow leads, then burnt orange, then teal.
+		for _, r := range []string{"border", "folder"} {
+			if th.Color(r) != th.Color("heading1") {
+				t.Errorf("%s %s should be yellow", n, r)
+			}
+		}
+		for _, r := range []string{"tag", "list_marker"} {
+			if th.Color(r) != th.Color("heading2") {
+				t.Errorf("%s %s should be burnt orange", n, r)
+			}
+		}
+		for _, r := range []string{"link", "wikilink"} {
+			if th.Color(r) != th.Color("heading3") {
+				t.Errorf("%s %s should be teal", n, r)
+			}
+		}
+	}
+}
+
+func TestNotatThemesReadable(t *testing.T) {
+	on := map[string][]string{
+		"background": {"text", "faint", "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
+			"link", "wikilink", "missing_link", "tag", "list_marker", "line_number", "cursor_line",
+			"match", "folder", "open_note", "tab", "tab_beside"},
+		"code": {"text", "code_keyword", "code_string", "code_comment", "code_number",
+			"code_type", "code_function", "code_operator"},
+		"bar":       {"bar_text", "saved", "unsaved", "message", "error"},
+		"selection": {"text"},
+	}
+	for _, n := range notatThemes {
+		th, _ := Load("", n)
+		for bg, roles := range on {
+			for _, r := range roles {
+				if c := contrast(th.Color(bg), th.Color(r)); c < minContrast {
+					t.Errorf("%s: %s on %s has contrast %.1f", n, r, bg, c)
+				}
+			}
+		}
+	}
+}
+
+func TestNotatThemeAsBase(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "mine.toml"), []byte("base = \"notat-grey\"\nlink = \"#ff0000\"\n"), 0o644)
+	th, errs := Load(dir, "mine")
+	if len(errs) > 0 || th.Color("background") != "#2e2e2e" || th.Color("link") != "#ff0000" {
+		t.Errorf("base notat-grey: %v %q %q", errs, th.Color("background"), th.Color("link"))
+	}
+}
