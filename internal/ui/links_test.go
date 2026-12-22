@@ -227,3 +227,45 @@ func TestFollowLinkToNoteNamedWithMD(t *testing.T) {
 		t.Errorf("attachment link: open %q, message %q", m.openPath, m.message)
 	}
 }
+
+// A long path in the note list is cut from the left, so the note's name
+// stays visible.
+func TestLinkCompletionShowsNameOfLongPath(t *testing.T) {
+	long := "Datamatiker/Fremtidige projekter/notat/Steps/Step 22 - Dark theme.md"
+	m, root := notesFolder(t, map[string]string{"a.md": "", long: ""})
+	m = openIn(t, m, root, "a.md")
+	m = typeIn(t, m, "[[", "dark")
+	if m.complete == nil || len(m.complete.items) != 1 {
+		t.Fatalf("complete = %+v", m.complete)
+	}
+	if !strings.Contains(stripANSI(m.View().Content), "Step 22 - Dark theme") {
+		t.Errorf("the note's name should show:\n%s", m.View().Content)
+	}
+}
+
+func TestFitPath(t *testing.T) {
+	cases := []struct {
+		text      string
+		nameStart int
+		width     int
+		want      string
+	}{
+		{"Plan", 0, 10, "Plan"},
+		{"Projects/Plan", 9, 20, "Projects/Plan"},
+		{"Projects/Plan", 9, 8, "…ts/Plan"},
+		{"Projects/A very long name", 9, 8, "A very …"},
+	}
+	for _, c := range cases {
+		from, to, left, right := fitPath([]rune(c.text), c.nameStart, c.width)
+		got := string([]rune(c.text)[from:to])
+		if left {
+			got = "…" + got
+		}
+		if right {
+			got += "…"
+		}
+		if got != c.want {
+			t.Errorf("fitPath(%q, %d) = %q, want %q", c.text, c.width, got, c.want)
+		}
+	}
+}
