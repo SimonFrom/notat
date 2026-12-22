@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,15 +122,14 @@ func TestSearchShortcutAndStaleResults(t *testing.T) {
 	}
 }
 
-func TestFinderAsksAboutUnsavedChanges(t *testing.T) {
+func TestFinderSavesAndOpensNewTab(t *testing.T) {
 	m, root := notesFolder(t, map[string]string{"other.md": "x"})
 	m = typeIn(t, m, "f", "draft", "enter", "unsaved text", "ctrl+p", "other", "enter")
-	if m.prompt == nil || m.openPath != filepath.Join(root, "draft.md") {
-		t.Fatal("opening from Find note should ask about unsaved changes")
+	if m.prompt != nil || m.openPath != filepath.Join(root, "other.md") || len(m.tabs) != 2 {
+		t.Fatalf("open = %q, tabs = %d; want other.md in a second tab", m.openPath, len(m.tabs))
 	}
-	m = typeIn(t, m, "n")
-	if m.openPath != filepath.Join(root, "other.md") {
-		t.Errorf("open = %q", m.openPath)
+	if data, _ := os.ReadFile(filepath.Join(root, "draft.md")); string(data) != "unsaved text" {
+		t.Errorf("draft.md = %q, want saved", data)
 	}
 }
 

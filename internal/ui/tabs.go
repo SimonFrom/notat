@@ -85,48 +85,73 @@ func (m *Model) tabOf(path string) int {
 	return -1
 }
 
-// openNoteIn opens the note at path: in its tab if it's open already, in
-// a new tab if newTab is set or no note is open, or else in the active
-// tab, asking about unsaved changes first. place then moves the cursor.
-func (m *Model) openNoteIn(path string, place func(*Model), newTab bool) tea.Cmd {
+// maxTabs is the most tabs open at once, one for each Alt+number.
+const maxTabs = 9
+
+// openNoteIn opens the note at path: in its tab if it's open already, or
+// else in a new tab. The note being left is saved first. place then moves
+// the cursor.
+func (m *Model) openNoteIn(path string, place func(*Model)) tea.Cmd {
 	if i := m.tabOf(path); i >= 0 {
+		if i != m.active && !m.leaveNote() {
+			return nil
+		}
 		m.showTab(i)
 		return m.loadNote(path, place)
 	}
-	if newTab || len(m.tabs) == 0 {
+	if !m.leaveNote() {
+		return nil
+	}
+	return m.withRoomForTab(func(m *Model) tea.Cmd {
 		m.addTab()
 		cmd := m.loadNote(path, place)
 		if m.openPath == "" { // couldn't be read
 			m.removeTab(m.active)
 		}
 		return cmd
-	}
-	return m.guardUnsaved(func(m *Model) tea.Cmd { return m.loadNote(path, place) })
+	})
 }
 
-// switchTab goes to tab i, counted from 0.
+// leaveNote saves the active note before moving away from it. If that
+// fails it shows the error and reports false, and the move should stop.
+func (m *Model) leaveNote() bool {
+	if !m.dirty() {
+		return true
+	}
+	if err := m.save(); err != nil {
+		m.fail(err)
+		return false
+	}
+	return true
+}
+
+// switchTab goes to tab i, counted from 0, saving the note it leaves.
 func (m *Model) switchTab(i int) tea.Cmd {
 	if i >= len(m.tabs) {
 		m.info(fmt.Sprintf("There is no tab %d", i+1))
+		return nil
+	}
+	if i != m.active && !m.leaveNote() {
 		return nil
 	}
 	m.showTab(i)
 	return tea.Batch(m.setFocus(focusEditor), m.countBacklinks())
 }
 
-// closeTab closes the active tab, asking about unsaved changes first.
+// closeTab saves and closes the active tab.
 func (m *Model) closeTab() tea.Cmd {
 	if len(m.tabs) == 0 {
 		m.info("No tab to close")
 		return nil
 	}
-	return m.guardUnsaved(func(m *Model) tea.Cmd {
-		m.removeTab(m.active)
-		if m.openPath == "" {
-			return nil
-		}
-		return tea.Batch(m.setFocus(m.focus), m.countBacklinks())
-	})
+	if !m.leaveNote() {
+		return nil
+	}
+	m.removeTab(m.active)
+	if m.openPath == "" {
+		return nil
+	}
+	return tea.Batch(m.setFocus(m.focus), m.countBacklinks())
 }
 
 // removeTab closes tab i without asking. The tab to its left, or else the

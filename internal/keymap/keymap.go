@@ -29,7 +29,6 @@ const (
 	NextTab        Action = "next_tab"
 	MoveTabLeft    Action = "move_tab_left"
 	MoveTabRight   Action = "move_tab_right"
-	OpenInNewTab   Action = "open_in_new_tab"
 	ToggleSplit    Action = "toggle_split"
 	OpenBeside     Action = "open_beside"
 	ThemePicker    Action = "theme_picker"
@@ -143,7 +142,6 @@ var Defaults = []Binding{
 	{PasteItem, Tree, "Paste the copied note or folder here", []string{"p"}},
 	{Duplicate, Tree, "Duplicate note or folder", []string{"alt+d"}},
 	{MoveItem, Tree, "Move note or folder to another folder", []string{"m"}},
-	{OpenInNewTab, Tree, "Open note in a new tab (also in Find note)", []string{"alt+enter"}},
 	{OpenBeside, Tree, "Open note next to the open note (also in Find note)", []string{"alt+shift+enter"}},
 
 	{Undo, Editor, "Undo", []string{"ctrl+z"}},

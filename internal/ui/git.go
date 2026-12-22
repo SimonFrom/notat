@@ -69,7 +69,7 @@ func (m *Model) gitPush() tea.Cmd {
 		}
 	}
 	if len(names) == 0 {
-		return m.startPush()
+		return m.startPush(false)
 	}
 	m.prompt = &prompt{
 		text: fmt.Sprintf("Unsaved changes in %s. Save before pushing?", nameList(names, 3)),
@@ -79,23 +79,29 @@ func (m *Model) gitPush() tea.Cmd {
 				m.fail(err)
 				return nil
 			}
-			return tea.Batch(m.startPush(), m.countBacklinks())
+			return tea.Batch(m.startPush(false), m.countBacklinks())
 		},
-		onNo: func(m *Model) tea.Cmd { return m.startPush() },
+		onNo: func(m *Model) tea.Cmd { return m.startPush(false) },
 	}
 	return nil
 }
 
-func (m *Model) startPush() tea.Cmd {
+// startPush commits and pushes in the background. auto is the push after
+// saves: it says nothing if the folder isn't a git repo.
+func (m *Model) startPush(auto bool) tea.Cmd {
 	m.gitBusy = true
+	m.push.unpushed, m.push.running = false, true
 	m.info("Pushing…")
 	root := m.root
 	message := "collection backup: " + time.Now().Format("2006-01-02 15:04:05")
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 		defer cancel()
+		if auto && !git.IsRepo(ctx, root) {
+			return gitDone{push: true, auto: true, root: root, err: git.ErrNotRepo}
+		}
 		res, err := git.Push(ctx, root, message)
-		return gitDone{push: true, root: root, pushed: res, err: err}
+		return gitDone{push: true, auto: auto, root: root, pushed: res, err: err}
 	}
 }
 
@@ -107,27 +113,50 @@ func (m *Model) saveAll() error {
 			continue
 		}
 		text := t.editor.Text()
+		m.diskSeq++
 		if err := collection.SaveNote(t.path, text); err != nil {
 			return err
 		}
 		m.tabs[i].saved = text
+		m.noteSaved()
 	}
-	m.useTab(m.active)
+	if len(m.tabs) > 0 {
+		m.useTab(m.active)
+	}
 	return nil
 }
 
-// gitFinished shows the result of a pull or push.
+// gitFinished shows the result of a pull or push, and goes on with
+// quitting if that waits for git.
 func (m *Model) gitFinished(msg gitDone) tea.Cmd {
 	m.gitBusy = false
 	if msg.root != m.root {
 		return nil // another folder was opened meanwhile
 	}
+	if msg.push {
+		if cmd, done := m.pushFinished(msg); done {
+			return cmd
+		}
+	}
+	cmd := m.gitResult(msg)
+	if !msg.push && m.push.quitAfter != nil { // quitting waited for this pull
+		return tea.Batch(cmd, m.startPush(false))
+	}
+	return cmd
+}
+
+// gitResult shows the result of a pull or push.
+func (m *Model) gitResult(msg gitDone) tea.Cmd {
 	op := "pull"
 	if msg.push {
 		op = "push"
 	}
 	switch {
 	case msg.auto && errors.Is(msg.err, git.ErrNotRepo):
+		m.push.notRepo, m.push.unpushed = true, false
+		if m.message == "Pushing…" {
+			m.message = ""
+		}
 		return nil
 	case errors.Is(msg.err, git.ErrConflict):
 		m.fail(errors.New(conflictMessage))

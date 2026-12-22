@@ -21,7 +21,7 @@ func TestPickUpWhereYouLeftOff(t *testing.T) {
 	second := filepath.Join(root, "projects", "second.md")
 	os.WriteFile(second, []byte("hello"), 0o644)
 	m.reloadTree("")
-	m.openNoteIn(second, nil, true)
+	m.openNoteIn(second, nil)
 	m, _ = press(t, m, "end", "alt+T", "ctrl+b")
 	if m.splitWith == nil || !m.treeHidden {
 		t.Fatal("setup: the notes should be side by side with the tree hidden")
@@ -59,8 +59,8 @@ func TestSessionSkipsMissingNotesAndIsPerCollection(t *testing.T) {
 		os.WriteFile(filepath.Join(root, name), []byte("x"), 0o644)
 	}
 	m.reloadTree("")
-	m.openNoteIn(filepath.Join(root, "keep.md"), nil, true)
-	m.openNoteIn(filepath.Join(root, "gone.md"), nil, true)
+	m.openNoteIn(filepath.Join(root, "keep.md"), nil)
+	m.openNoteIn(filepath.Join(root, "gone.md"), nil)
 	press(t, m, "ctrl+q")
 	os.Remove(filepath.Join(root, "gone.md"))
 

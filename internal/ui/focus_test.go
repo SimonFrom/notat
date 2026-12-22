@@ -10,7 +10,7 @@ import (
 func threeTabs(t *testing.T, m Model, root string) Model {
 	t.Helper()
 	for _, n := range []string{"a.md", "b.md", "c.md"} {
-		m = settle(t, m, m.openNoteIn(filepath.Join(root, n), nil, true))
+		m = settle(t, m, m.openNoteIn(filepath.Join(root, n), nil))
 	}
 	return m
 }
@@ -63,8 +63,8 @@ func TestAltRightWithNoNotesDoesNothing(t *testing.T) {
 func TestAltLeftRightSideBySide(t *testing.T) {
 	m, root := notesFolder(t, map[string]string{"a.md": "A", "b.md": "B"})
 	m = wide(t, m, 140)
-	m = settle(t, m, m.openNoteIn(filepath.Join(root, "a.md"), nil, true))
-	m = settle(t, m, m.openNoteIn(filepath.Join(root, "b.md"), nil, true))
+	m = settle(t, m, m.openNoteIn(filepath.Join(root, "a.md"), nil))
+	m = settle(t, m, m.openNoteIn(filepath.Join(root, "b.md"), nil))
 	m = typeIn(t, m, "alt+T")
 	if len(m.panes()) != 2 {
 		t.Fatal("two notes should be side by side")

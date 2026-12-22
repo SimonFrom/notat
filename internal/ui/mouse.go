@@ -110,6 +110,9 @@ func (m *Model) clickTree(y int) tea.Cmd {
 	if y < 2 || i >= len(t.rows) {
 		return nil
 	}
+	if m.focus == focusEditor && !m.leaveNote() {
+		return nil
+	}
 	m.focus = focusTree
 	m.editor.Blur()
 	t.cursor = i

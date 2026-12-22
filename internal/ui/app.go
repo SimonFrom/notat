@@ -47,6 +47,7 @@ type Model struct {
 	keys          keymap.Keymap
 	keyErrors     []string     // problems with keybinds in config.toml
 	picker        *themePicker // the F3 theme list, nil when closed
+	tabPick       *tabPicker   // which tab to close for a new one, nil when closed
 	screen        screen
 	width, height int
 
@@ -69,6 +70,7 @@ type Model struct {
 	lastEditor     *editor.Editor // the note active before the current one
 	dragging       bool           // the mouse is selecting text
 	gitBusy        bool           // a git pull or push is running
+	push           autoPush       // auto push after saves
 	initCmd        tea.Cmd        // run at startup: the first git pull
 	complete       *linkComplete  // notes suggested after [[, nil when hidden
 	completeOff    *editor.Pos    // [[ where the suggestions were closed with Esc
@@ -165,6 +167,9 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
+	if wait := m.schedulePush(); wait != nil {
+		cmd = tea.Batch(cmd, wait)
+	}
 	m.askOutside()
 	m.layout()
 	return m, cmd
@@ -187,6 +192,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case gitDone:
 		return m.gitFinished(msg)
+	case autoPushDue:
+		return m.autoPushDue(msg)
 	case watchTick:
 		return tea.Batch(m.startCheck(), tickWatch())
 	case tea.FocusMsg:
@@ -212,6 +219,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
+		}
+		if m.tabPick != nil {
+			return m.updateTabPicker(msg)
 		}
 		switch m.keys.Match(keymap.General, msg.String()) {
 		case keymap.Help:
@@ -249,7 +259,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.prompt.input, cmd = m.prompt.input.Update(msg)
 	case m.picker != nil:
 		m.picker.input, cmd = m.picker.input.Update(msg)
-	case m.prompt != nil, m.help != nil, m.cheat != nil:
+	case m.prompt != nil, m.help != nil, m.cheat != nil, m.tabPick != nil:
 	case m.finder != nil:
 		cmd = m.updateFinderInput(msg)
 	case m.switcher != nil:
@@ -293,6 +303,7 @@ func (m *Model) openCollection(root string) tea.Cmd {
 	m.screen = screenMain
 	m.focus = focusTree
 	m.diskStamp, m.outsideQueue, m.keptOutside = "", nil, map[string]string{}
+	m.push = autoPush{}
 	m.reloadTree("")
 	return tea.Batch(m.restoreSession(root), m.gitPull(true))
 }
@@ -309,8 +320,7 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 	case keymap.Quit:
 		st := m.sessionState()
 		return m.guardAllUnsaved(func(m *Model) tea.Cmd {
-			m.saveSession(st) // quitting anyway; nowhere to show an error
-			return tea.Quit
+			return m.askPushBeforeQuit(st)
 		})
 	case keymap.Save:
 		if m.openPath != "" {
@@ -401,10 +411,6 @@ func (m *Model) updateTree(key string, action keymap.Action) tea.Cmd {
 			t.expand()
 		default:
 			t.toggle()
-		}
-	case keymap.OpenInNewTab:
-		if n := t.selected(); n != nil && !n.IsDir {
-			return m.openNoteIn(n.Path, nil, true)
 		}
 	case keymap.OpenBeside:
 		if n := t.selected(); n != nil && !n.IsDir {
@@ -520,7 +526,7 @@ func (m *Model) openNoteAt(path string, at *editor.Pos) tea.Cmd {
 	if at != nil {
 		place = selectAt(at.Line, at.Col)
 	}
-	return m.openNoteIn(path, place, false)
+	return m.openNoteIn(path, place)
 }
 
 // loadNote shows the note at path in the active tab without asking about
@@ -557,6 +563,7 @@ func (m *Model) save() error {
 		return err
 	}
 	m.saved = content
+	m.noteSaved()
 	return nil
 }
 
@@ -564,30 +571,12 @@ func (m *Model) dirty() bool {
 	return m.openPath != "" && m.editor.Text() != m.saved
 }
 
-// guardUnsaved runs then right away, or first asks whether to save the open
-// note if it has unsaved changes.
-func (m *Model) guardUnsaved(then func(*Model) tea.Cmd) tea.Cmd {
-	if !m.dirty() {
-		return then(m)
-	}
-	m.prompt = &prompt{
-		text: fmt.Sprintf("Save changes to %s?", m.relName(m.openPath)),
-		hint: "[y] save  [n] don't save  [esc] cancel",
-		onYes: func(m *Model) tea.Cmd {
-			if err := m.save(); err != nil {
-				m.fail(err)
-				return nil
-			}
-			return then(m)
-		},
-		onNo: then,
-	}
-	return nil
-}
-
 func (m *Model) setFocus(f focus) tea.Cmd {
 	if f == focusEditor && m.openPath == "" {
 		m.info("Open a note first")
+		return nil
+	}
+	if f == focusTree && m.focus == focusEditor && !m.leaveNote() {
 		return nil
 	}
 	m.focus = f
@@ -753,7 +742,7 @@ func (m Model) mainView() (string, *tea.Cursor) {
 		if m.tabBarHeight() > 0 {
 			editor = m.tabBar() + "\n" + editor
 		}
-		if show && m.prompt == nil && m.switcher == nil && m.mover == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.picker == nil && m.focus == focusEditor {
+		if show && m.prompt == nil && m.switcher == nil && m.mover == nil && m.help == nil && m.cheat == nil && m.finder == nil && m.picker == nil && m.tabPick == nil && m.focus == focusEditor {
 			cursor = tea.NewCursor(x, y)
 			cursor.Shape = tea.CursorBar
 		}
@@ -813,6 +802,9 @@ func (m Model) mainView() (string, *tea.Cursor) {
 			inUse = theme.Default
 		}
 		screen = overlay(screen, m.picker.view(m.width, m.height, inUse), m.width, m.height)
+	}
+	if m.tabPick != nil {
+		screen = overlay(screen, m.tabPickerView(), m.width, m.height)
 	}
 	if m.prompt != nil {
 		screen = overlay(screen, m.prompt.view(m.width), m.width, m.height)

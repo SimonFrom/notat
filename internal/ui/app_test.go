@@ -108,19 +108,15 @@ func TestQuitWithoutSaving(t *testing.T) {
 	}
 }
 
-func TestSwitchingNoteAsksAboutUnsavedChanges(t *testing.T) {
+func TestOpeningAnotherNoteSaves(t *testing.T) {
 	m, root := setUp(t)
 	m, _ = press(t, m, "f", "a", "enter", "ctrl+e", "f", "b", "enter")
 	// b is open; type, then go back to a.
 	m, _ = press(t, m, "changed", "ctrl+e")
 	m.tree.selectPath(filepath.Join(root, "a.md"))
 	m, _ = press(t, m, "enter")
-	if m.prompt == nil || m.openPath != filepath.Join(root, "b.md") {
-		t.Fatal("opening another note with unsaved changes should ask first")
-	}
-	m, _ = press(t, m, "y")
-	if m.openPath != filepath.Join(root, "a.md") {
-		t.Errorf("open = %q, want a.md", m.openPath)
+	if m.prompt != nil || m.openPath != filepath.Join(root, "a.md") {
+		t.Fatalf("open = %q, prompt = %v; want a.md without asking", m.openPath, m.prompt != nil)
 	}
 	if data, _ := os.ReadFile(filepath.Join(root, "b.md")); string(data) != "changed" {
 		t.Errorf("b.md = %q, want saved", data)

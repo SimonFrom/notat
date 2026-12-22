@@ -34,6 +34,9 @@ type Config struct {
 	// TreeWidth is the file tree's width in columns. Unset means
 	// DefaultTreeWidth.
 	TreeWidth *int `toml:"tree_width"`
+	// AutoPush commits and pushes the notes folder after saves settle,
+	// when it is a git repo. Off unless set.
+	AutoPush bool `toml:"auto_push"`
 	// Theme is the colour theme's name. Empty means the terminal's colours.
 	// notat saves it when a theme is picked.
 	Theme string `toml:"theme"`
